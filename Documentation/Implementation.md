@@ -1890,13 +1890,13 @@ Each of these needs a decision, or is verified only as far as noted:
    self-check under `qemu-ppc` or on a G4; then the G3 slice, once
    swift-linux's library is built for the 750; and `LinuxAppRuntime`'s
    runner and renderer for PowerPC.
-30. Fonts (`Documentation/Contracts/Fonts.md`), approved as a design:
-   `DynamicFonts` with the `FontFace` contract (glyphs, shaped lines,
-   glyph images and outlines, answered as bytes), and `RuntimeFonts`'s
-   `HostFontFace` over the host's engine, registering the bundle's `Fonts`
-   folder: Core Text in DarwinAppRuntime's `DarwinFonts`, FreeType,
-   HarfBuzz and Fontconfig in LinuxAppRuntime's `LinuxFonts`. Sprites'
-   labels need it first.
+30. Fonts in the remaining hosts (`Documentation/Contracts/Fonts.md`):
+   `DynamicFonts` and `RuntimeFonts` are built, with Core Text in
+   DarwinAppRuntime's `DarwinFonts` and FreeType, HarfBuzz and Fontconfig
+   in LinuxAppRuntime's `LinuxFonts`. Next: a `DynamicFonts` guest slice
+   built with Embedded Swift, Android's engine over `Typeface`, `Paint`
+   and `TextShaper` through swift-java, and the browser's. Sprites' labels
+   need it first.
 31. Sprites (`Documentation/Contracts/Sprites.md`), approved as a design:
    swift-sprite's own API in a guest, its engine running there and
    drawing on `Surface`. Upstream first: `SpriteCore`, `SpritePhysics`
