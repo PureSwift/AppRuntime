@@ -10,14 +10,17 @@ import DynamicRuntime
     }
 
     static let descriptors = [
-        NFCReaderProxy.descriptor, NFCReaderDelegateProxy.descriptor, NFCTagProxy.descriptor,
+        NFCReaderProxy.descriptor, NFCReaderDelegateProxy.descriptor, NFCAvailabilityCallbackProxy.descriptor,
+        NFCTagProxy.descriptor,
         NDEFMessageProxy.descriptor, NDEFRecordProxy.descriptor,
     ]
 
     @Test func availabilityFirst() {
         let reader = NFCReaderProxy.descriptor
         #expect(reader.capability == Capability("nfc"))
-        #expect(method(reader, "availability") == MethodDescriptor("availability", "()I", .static))
+        // Answered through a callback, so a host never blocks to find out.
+        #expect(method(reader, "availability:") == MethodDescriptor("availability:", "(O)V", .static))
+        #expect(method(NFCAvailabilityCallbackProxy.descriptor, "didGetAvailability:")?.signature == Signature("(I)V"))
         #expect(method(reader, "make:")?.kind == .constructor)
         // The scan sheet is the consent: there is no separate request.
         #expect(!reader.methods.contains { $0.key.lowercased().contains("authoriz") })

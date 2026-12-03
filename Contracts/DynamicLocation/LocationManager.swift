@@ -16,16 +16,21 @@ import DynamicRuntime
 @DynamicRuntime("org.pureswift.location.LocationManager", requires: .location)
 public protocol LocationManager: AnyObject {
 
-    /// A `LocationAuthorization` raw value. Never prompts.
+    /// A `LocationAuthorization` raw value. Never prompts, and never waits:
+    /// a host that has to ask a service whether location is there at all
+    /// (GeoClue on Linux) answers `notDetermined` until it has heard back.
     static func authorizationStatus() -> Int32
 
     /// A `LocationAccuracyAuthorization` raw value: whether the user granted
     /// precise or only approximate location.
     static func accuracyAuthorization() -> Int32
 
-    /// Whether location services are on system-wide. When off, requests
-    /// fail with `LocationError.servicesDisabled` and no prompt appears.
-    static func isLocationServicesEnabled() -> Bool
+    /// Whether location services are on system-wide, through `callback`.
+    /// When off, requests fail with `LocationError.servicesDisabled` and no
+    /// prompt appears. Asked of a service on some hosts (Core Location,
+    /// which mustn't be asked on the main thread; GeoClue over D-Bus), so
+    /// the answer arrives later.
+    static func isLocationServicesEnabled(_ callback: LocationServicesCallback)
 
     /// Whether the device can report a compass heading.
     static func isHeadingAvailable() -> Bool

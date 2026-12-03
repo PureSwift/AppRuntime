@@ -1,6 +1,6 @@
 /// Guest-side names for the integer codes the NFC contracts carry.
 
-/// `NFCReader.availability()`.
+/// `NFCReader.availability(_:)`.
 public enum NFCAvailability: Int32, Sendable {
     /// No NFC hardware, or no reader support (iPad, Mac, Apple TV).
     case unsupported = 0

@@ -65,7 +65,9 @@ final class HostNFCReader: NFCReader {
         self.delegate = delegate
     }
 
-    static func availability() -> Int32 { NFCAvailability.available.rawValue }
+    static func availability(_ callback: any NFCAvailabilityCallback) {
+        callback.didGetAvailability(NFCAvailability.available.rawValue)
+    }
 
     static func make(_ delegate: any NFCReaderDelegate) -> HostNFCReader {
         let reader = HostNFCReader(delegate: delegate)
@@ -113,6 +115,7 @@ final class HostNFCReader: NFCReader {
         native.capabilities = nil
         NFCReaderProxy.register(HostNFCReader.self, in: native)
         NFCReaderDelegateProxy.registerInterface(in: native)
+        NFCAvailabilityCallbackProxy.registerInterface(in: native)
         NFCTagProxy.register(HostNFCTag.self, in: native)
         NDEFMessageProxy.register(HostNDEFMessage.self, in: native)
         NDEFRecordProxy.register(HostNDEFRecord.self, in: native)
@@ -120,7 +123,7 @@ final class HostNFCReader: NFCReader {
     }
 
     @Test func sessionReadsATag() async throws {
-        #expect(AsyncNFCReader.availability == .available)
+        #expect(await AsyncNFCReader.availability == .available)
         let reader = AsyncNFCReader()
         let session = reader.session(tagTypes: .ndef, alertMessage: "Hold near a tag")
         let host = try #require(HostNFCReader.last)

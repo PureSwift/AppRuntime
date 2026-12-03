@@ -21,15 +21,27 @@ NFC has no runtime permission prompt on any platform:
 - **Android:** the `NFC` permission is granted at install.
 
 What varies is whether the device can read at all, so the first step is a
-check:
+check. It's answered through an `NFCAvailabilityCallback`, once, on the main
+thread: at once on iOS and Android, after asking neard over D-Bus on Linux,
+so no host makes the main thread wait for a service:
 
 ```swift
-switch NFCAvailability(rawValue: NFCReaderProxy.availability()) {
-case .available:  showScanButton()
-case .disabled:   showHint("Turn on NFC in Settings")   // Android only
-default:          hideNFCFeature()                       // iPad, Mac, TV, no hardware
+final class Availability: NFCAvailabilityCallback {
+    func didGetAvailability(_ availability: Int32) {
+        switch NFCAvailability(rawValue: availability) {
+        case .available:  showScanButton()
+        case .disabled:   showHint("Turn on NFC in Settings")   // Android only
+        default:          hideNFCFeature()                       // iPad, Mac, TV, no hardware
+        }
+    }
 }
+
+NFCReaderProxy.availability(Availability())
 ```
+
+`availability(_:)` was `availability() -> Int32` until Linux's neard host
+had to block the main thread on D-Bus to answer it; the contract is still
+version 1, so it changed in place.
 
 Then start a session **from a user action, in the foreground**:
 1. `make(_:)`
@@ -101,7 +113,8 @@ formatting (`NdefFormatable`, Android only), MIFARE Classic.
 Guest code can use `AsyncNFCReader` instead of the delegate (§6.2.1). It's
 guest-side only; hosts never see it.
 
-- `AsyncNFCReader.availability`: never starts a session.
+- `await AsyncNFCReader.availability`: never starts a session. A cancelled
+  task stops waiting with `unsupported`.
 - `session(tagTypes:alertMessage:)`: `EventStream<[any NFCTag], NFCError>`.
   It finishes normally after `invalidate()`, or by throwing the host's reason
   (`userCancelled`, `sessionTimeout`, …). Releasing it ends the session.
@@ -123,8 +136,8 @@ the host's NFC queue or thread, never on the guest's.
 final class TagReader: NFCReaderDelegate {
     var reader: NFCReaderProxy?
 
-    func scan() {                                   // from a button tap
-        guard NFCReaderProxy.availability() == NFCAvailability.available.rawValue else { return }
+    func scan() async {                             // from a button tap
+        guard await AsyncNFCReader.availability == .available else { return }
         let reader = NFCReaderProxy.make(self)
         self.reader = reader
         reader.begin(NFCTagTypes.iso14443.rawValue, alertMessage: "Hold your iPhone near the tag")

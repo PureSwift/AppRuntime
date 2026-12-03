@@ -53,10 +53,17 @@ public final class AsyncNFCReader: @unchecked Sendable {
     }
 
     /// The host's NFC hardware state, or `unsupported` if this host doesn't
-    /// provide NFC or the capability isn't granted.
+    /// provide NFC or the capability isn't granted. A cancelled task stops
+    /// waiting with `unsupported`.
     public static var availability: NFCAvailability {
-        guard NFCReaderProxy.isAvailable else { return .unsupported }
-        return NFCAvailability(rawValue: NFCReaderProxy.availability()) ?? .unsupported
+        get async {
+            guard NFCReaderProxy.isAvailable else { return .unsupported }
+            return await withCallback { (callback: Callback<NFCAvailability, Never>) in
+                NFCReaderProxy.availability(AvailabilityReceiver(callback))
+            } onCancel: { callback in
+                callback.resume(returning: .unsupported)
+            }
+        }
     }
 
     // MARK: Session
@@ -155,6 +162,20 @@ public final class AsyncNFCReader: @unchecked Sendable {
 }
 
 /// The delegate behind `AsyncNFCReader`.
+/// Hands `availability(_:)`'s answer to the task waiting for it.
+final class AvailabilityReceiver: NFCAvailabilityCallback {
+
+    let callback: Callback<NFCAvailability, Never>
+
+    init(_ callback: Callback<NFCAvailability, Never>) {
+        self.callback = callback
+    }
+
+    func didGetAvailability(_ availability: Int32) {
+        callback.resume(returning: NFCAvailability(rawValue: availability) ?? .unsupported)
+    }
+}
+
 final class NFCEvents: NFCReaderDelegate {
 
     var session: EventStream<[any NFCTag], NFCError>.Continuation?

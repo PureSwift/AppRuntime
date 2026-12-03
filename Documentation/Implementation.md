@@ -1914,3 +1914,16 @@ Each of these needs a decision, or is verified only as far as noted:
    Embedded under the Swift SDK); `Physics3D` after `Physics2D`. Then
    `DynamicScene` (`SceneView`, rays and hits, the orbit camera, the GLES 2
    backend) and `examples/ExampleScene`.
+33. Queries that answer later: `NFCReader.availability(_:)` and
+   `LocationManager.isLocationServicesEnabled(_:)` answer through
+   `NFCAvailabilityCallback` and `LocationServicesCallback` instead of
+   returning, and `AsyncNFCReader.availability` and
+   `AsyncLocationManager.isLocationServicesEnabled` are `async`. Linux
+   asked neard and GeoClue over D-Bus for them and blocked the main thread
+   up to 2 s; Core Location's `locationServicesEnabled()` mustn't be asked
+   on the main thread either. `authorizationStatus()` and
+   `setProximityMonitoringEnabled(_:)` keep their signatures and never
+   wait: a host answers `notDetermined`, or reports proximity monitoring
+   on, until its service has answered. Next: DarwinAppRuntime and
+   LinuxAppRuntime move to them, LinuxDBus loses `callAndWait`, and
+   LinuxLocation moves to PureSwift/DBus's generated GeoClue2 client.

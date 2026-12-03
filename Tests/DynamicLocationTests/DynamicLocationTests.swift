@@ -11,7 +11,7 @@ import DynamicRuntime
 
     static let descriptors = [
         LocationManagerProxy.descriptor, LocationManagerDelegateProxy.descriptor,
-        LocationProxy.descriptor, HeadingProxy.descriptor,
+        LocationServicesCallbackProxy.descriptor, LocationProxy.descriptor, HeadingProxy.descriptor,
     ]
 
     @Test(arguments: ["authorizationStatus", "accuracyAuthorization"])
@@ -22,7 +22,9 @@ import DynamicRuntime
     @Test func permissionsFirst() {
         let manager = LocationManagerProxy.descriptor
         #expect(manager.capability == .location)
-        #expect(method(manager, "isLocationServicesEnabled")?.kind == .static)
+        // Answered through a callback, so a host never blocks to find out.
+        #expect(method(manager, "isLocationServicesEnabled:") == MethodDescriptor("isLocationServicesEnabled:", "(O)V", .static))
+        #expect(method(LocationServicesCallbackProxy.descriptor, "didGetServicesEnabled:")?.signature == Signature("(Z)V"))
         #expect(method(manager, "make:")?.kind == .constructor)
         // Two steps: foreground first, then background; precise on demand.
         #expect(method(manager, "requestWhenInUseAuthorization") != nil)
