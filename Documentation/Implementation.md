@@ -1899,12 +1899,14 @@ Each of these needs a decision, or is verified only as far as noted:
    need it first.
 31. Sprites (`Documentation/Contracts/Sprites.md`), approved as a design:
    swift-sprite's own API in a guest, its engine running there and
-   drawing on `Surface`. Upstream first: `SpriteCore`, `SpritePhysics`
-   and `SpriteGraph` building Embedded, and `Physics2D`, Box2D v3 ported
-   to Swift and checked against the C library. Then `Packages/Games` with
-   `DynamicSprite` (`SpriteView`, input in scene space, the GLES 2
-   backend, `BitmapFont.typeface`, sound through `Audio`), atlases and
-   tile maps packed by `build-bundle.sh`, and `examples/ExampleSprites`.
+   drawing on `Surface`. Upstream, done: `SpriteCore`, `SpritePhysics`
+   and `SpriteGraph` building Embedded, for wasm32 among others, and
+   `Physics2D`, Box2D v3 ported to Swift and checked against the C
+   library; `Physics2D`'s benchmark is still to be run. Next:
+   `Packages/Games` with `DynamicSprite` (`SpriteView`, input in scene
+   space, the GLES 2 backend, `BitmapFont.typeface`, sound through
+   `Audio`), atlases and tile maps packed by `build-bundle.sh`, and
+   `examples/ExampleSprites`.
 32. Scenes (`Documentation/Contracts/Scenes.md`), approved as a design:
    swift-scene's `SceneGraph` in a guest, the same way. Upstream:
    `SceneCore` and `SceneGraph` building Embedded, the renderer moved to
