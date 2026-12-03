@@ -53,8 +53,16 @@ public final class AsyncLocationManager: @unchecked Sendable {
         LocationAccuracyAuthorization(rawValue: LocationManagerProxy.accuracyAuthorization()) ?? .reduced
     }
 
+    /// Whether location services are on system-wide. A cancelled task
+    /// stops waiting with `false`.
     public static var isLocationServicesEnabled: Bool {
-        LocationManagerProxy.isLocationServicesEnabled()
+        get async {
+            await withCallback { (callback: Callback<Bool, Never>) in
+                LocationManagerProxy.isLocationServicesEnabled(ServicesReceiver(callback))
+            } onCancel: { callback in
+                callback.resume(returning: false)
+            }
+        }
     }
 
     /// Prompts for when-in-use permission if it hasn't been decided, and
@@ -166,6 +174,20 @@ public extension LocationAuthorization {
 }
 
 /// The delegate behind `AsyncLocationManager`.
+/// Hands `isLocationServicesEnabled(_:)`'s answer to the task waiting for it.
+final class ServicesReceiver: LocationServicesCallback {
+
+    let callback: Callback<Bool, Never>
+
+    init(_ callback: Callback<Bool, Never>) {
+        self.callback = callback
+    }
+
+    func didGetServicesEnabled(_ enabled: Bool) {
+        callback.resume(returning: enabled)
+    }
+}
+
 final class LocationEvents: LocationManagerDelegate {
 
     let authorization = PendingCallbacks<LocationAuthorization, Never>()
