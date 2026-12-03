@@ -55,6 +55,17 @@ class DefaultTraitsTests(unittest.TestCase):
         self.assertEqual(guest.default_traits(package), set())
         self.assertEqual(guest.default_traits(package, {"FloatingPointParsingShims"}), set())
 
+    def test_swift_png_inflates_in_swift(self):
+        # A dependent asking for swift-png's defaults still gets no system zlib,
+        # and the C module gated on it drops out of the build.
+        package = manifest(
+            {"default": ["SystemZlib"], "SystemZlib": []},
+            [{"target": ["CSystemZlib", {"platformNames": [], "traits": ["SystemZlib"]}]}],
+        )
+        enabled = guest.default_traits(package, {"default"})
+        self.assertEqual(enabled, set())
+        self.assertEqual(guest.disabled_trait_dependencies(package, enabled), {"Library": {"CSystemZlib"}})
+
 
 class TraitDependencyTests(unittest.TestCase):
 
