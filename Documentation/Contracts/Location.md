@@ -81,8 +81,9 @@ requires, and fails with `.backgroundNotAllowed` when it can't.
 **Heading.** iOS reports `CLHeading`. Android has no heading API, so the
 host derives one from the rotation-vector sensor and computes true heading
 with `GeomagneticField` once a location is known. Linux reports
-`isHeadingAvailable() == false`. True heading stays negative until a
-location is known.
+iio-sensor-proxy's compass where the device has one: the magnetic heading,
+with no true heading and an accuracy of 0, since the proxy doesn't say.
+True heading stays negative until a location is known.
 
 **Mock locations.** `isSimulated()` maps `Location.isMock` (Android 12+) /
 `isFromMockProvider`, and `CLLocationSourceInformation.isSimulatedBySoftware`
