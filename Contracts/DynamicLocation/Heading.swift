@@ -1,7 +1,7 @@
 import DynamicRuntime
 
 /// A compass reading. On Android the host derives it from the rotation
-/// vector sensor; it isn't available on Linux.
+/// vector sensor; on Linux it's iio-sensor-proxy's compass, magnetic only.
 @DynamicRuntime("org.pureswift.location.Heading")
 public protocol Heading: AnyObject {
 
