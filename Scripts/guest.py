@@ -374,8 +374,10 @@ class Target:
 # Default traits guest builds leave off. swift-embedded-foundation's
 # FloatingPointParsingShims supplies the C parsing functions older standard
 # libraries call; this toolchain's parses in Swift, and the shims don't
-# compile for x86_64 Apple triples, which have no Float16.
-GUEST_DISABLED_TRAITS = {"FloatingPointParsingShims"}
+# compile for x86_64 Apple triples, which have no Float16. swift-png's
+# SystemZlib links the system's zlib, which a guest can't; without it,
+# swift-png inflates with swift-zlib, in Swift.
+GUEST_DISABLED_TRAITS = {"FloatingPointParsingShims", "SystemZlib"}
 
 
 def default_traits(manifest, requested=None):
