@@ -70,6 +70,12 @@ let package = Package(
         .library(name: "DynamicAuthentication", targets: ["DynamicAuthentication"]),
         // Host only: the sign-in contract over a host's own browser.
         .library(name: "RuntimeAuthentication", targets: ["RuntimeAuthentication"]),
+        // Shared: the platform's fonts, for a guest that draws text itself:
+        // glyphs, shaped lines, glyph images and outlines.
+        .library(name: "DynamicFonts", targets: ["DynamicFonts"]),
+        // Host only: the fonts contract over Core Text, or the engine a host
+        // gives it (LinuxAppRuntime's FreeType one).
+        .library(name: "RuntimeFonts", targets: ["RuntimeFonts"]),
         // Shared: the system's clipboard, for an app's own Copy and Paste.
         .library(name: "DynamicClipboard", targets: ["DynamicClipboard"]),
         // Host only: the clipboard contract over a host's own clipboard.
@@ -523,6 +529,23 @@ let package = Package(
         .testTarget(
             name: "RuntimeAuthenticationTests",
             dependencies: ["RuntimeAuthentication", "DynamicAuthentication", "RuntimeHost", "RuntimeNative", "RuntimeCore"]
+        ),
+        .target(
+            name: "DynamicFonts",
+            dependencies: ["DynamicRuntime"],
+            path: "Contracts/DynamicFonts"
+        ),
+        .target(
+            name: "RuntimeFonts",
+            dependencies: ["DynamicFonts", "DynamicFiles", "DynamicRuntime", "RuntimeCore", "RuntimeHost"]
+        ),
+        .testTarget(
+            name: "DynamicFontsTests",
+            dependencies: ["DynamicFonts", "RuntimeNative"]
+        ),
+        .testTarget(
+            name: "RuntimeFontsTests",
+            dependencies: ["RuntimeFonts", "DynamicFonts", "RuntimeHost", "RuntimeNative", "RuntimeCore"]
         ),
         .target(
             name: "DynamicClipboard",

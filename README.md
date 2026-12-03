@@ -57,6 +57,8 @@ don't depend on WasmKit.
 | `RuntimeClipboard` | `HostClipboard`: the clipboard contract over a host's own clipboard, with image files | host |
 | `DynamicText` | Text the host holds and the user edits: a file in an editor, a message. The `TextStorage` contract, the guest's `TextBuffer`, and the `TextEditor` view | yes |
 | `RuntimeText` | `HostTextStorage`: the text contract over a host's own text views, with files, encodings, line endings and search | host |
+| `DynamicFonts` | The platform's fonts, for a guest that draws text itself: glyphs, shaped lines, glyph images and outlines. The `FontFace` contract and the guest's `Typeface` | yes |
+| `RuntimeFonts` | `HostFontFace`: the fonts contract over a host's font engine, with the bundle's `Fonts` folder | host |
 | `DynamicBackgroundTasks` | Running while the app isn't in front: tasks the system starts from time to time, and time to finish something. The `BackgroundTasks` contract and the guest's `BackgroundTaskScheduler` | yes |
 | `RuntimeBackgroundTasks` | `HostBackgroundTasks`: the background contract over a host's own scheduler | host |
 | `DynamicNotifications` | Notifications the system shows for the app, now or scheduled, with buttons, and pushes from the app's server: the `Notifications` and `PushNotifications` contracts and the guest's `UserNotificationCenter` | yes |

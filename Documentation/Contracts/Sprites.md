@@ -1,0 +1,404 @@
+# Sprites
+
+**Status:** a design, approved on 2026-12-02. Nothing here is
+implemented. What was decided is at the end. `Scenes.md` is the 3D twin and
+shares the rules in [How it runs](#how-it-runs).
+
+Module `DynamicSprite`: 2D games in Embedded Swift, with
+[swift-sprite](https://github.com/PureSwift/swift-sprite)'s own API:
+`Scene`, `Node`, `Sprite`, `Label`, `ShapeNode`, `TileMap`,
+`ParticleEmitter`, `Action`, `PhysicsBody` and the rest, as swift-sprite
+has designed them. The engine runs in the guest and draws on a `Surface`
+(`Graphics.md`) with OpenGL ES 2.0. A SwiftUI `SpriteView` shows a scene.
+
+It isn't SpriteKit's API. swift-sprite is SpriteKit's model, prefix-free
+and Swift-first (`Vector2`, `Duration`, value-type actions, result
+builders), and an app written for it runs the same in a guest, in an SDL
+app on Linux, and in swift-sprite's own tests.
+
+| Piece | Where it runs | iOS / macOS | Android | Linux | Browser |
+|---|---|---|---|---|---|
+| Scene tree, actions, physics, particles, tile maps, constraints | guest | the same Swift | the same | the same | the same |
+| Drawing | guest, GL calls on `Surface` | EAGL / GL 2.1 (Darwin host) | EGL | EGL | WebGL 1 |
+| Glyphs and shaping, for `Label` | host, through `DynamicFonts` (`Fonts.md`) | Core Text | `Typeface` + `Canvas` | FreeType + HarfBuzz | `OffscreenCanvas` |
+| `AudioNode` and sound actions | host, through `Audio` | AVFoundation | `SoundPool` / AAudio | SDL_mixer or PipeWire | Web Audio |
+
+`DynamicSprite` adds to swift-sprite only what joins it to AppRuntime:
+`SpriteView`, `SpriteEvents` (input in scene coordinates), the GLES 2
+render backend, textures and atlases from the bundle,
+`BitmapFont.typeface(_:)` (a `BitmapFont` and `TextShaper` over
+`DynamicFonts`), and `HostSceneAudio` (a `SceneAudioOutput` the host
+plays). It has no contract of its own.
+
+## What shapes it
+
+- **The engine is the guest's.** A frame runs the app's code throughout:
+  `update(_:)`, actions and their blocks, physics and its contacts,
+  constraints. If the host ran the scene, every frame would cross the
+  boundary many times, with every node's state. In the guest a frame is
+  one call in (the `Surface`'s `frame`) and the GL calls out, which
+  swift-sprite's batching keeps to a few dozen.
+- **One engine everywhere.** The same Swift draws the same scene on every
+  host, and swift-sprite's tests already hold it to SpriteKit's numbers
+  and pixels.
+- **swift-sprite's own API, unwrapped.** Nothing is renamed or wrapped:
+  the guest has swift-sprite's types themselves. swift-sprite's extension
+  points are where AppRuntime plugs in: `SpriteRenderBackend` for
+  drawing, `TextShaper` and `BitmapFont` for text, `SceneAudioOutput` for
+  sound. No wrapper layer to keep in step, and one object per node.
+- **swift-sprite is nearly Embedded already.** `SpriteCore` and
+  `SpriteGraph` import only the C library and `SpritePhysics`. What's
+  left is small ([What swift-sprite needs](#what-swift-sprite-needs)).
+- **GL ES 2.0 under WebGL 1 rules** is the one graphics API every host
+  has, because `Surface` needs it. swift-sprite's renderers are SDL's GPU
+  renderer and GL 3.3; this adds one over `CGLES2`.
+- **What only a host can do stays in the host:** fonts and their shaping,
+  and mixing sound. A guest can't link FreeType, HarfBuzz or a sound
+  device (§7.5). The host does here what `SpriteText` and `SpriteAudio` do
+  in an SDL app, behind the same protocols.
+
+## For a guest
+
+```swift
+// Game.swift: the game, which doesn't import SwiftUI.
+import DynamicSprite
+
+final class Game: Scene {
+
+    let ship = Sprite(texture: Texture.named("ship"))
+
+    let score = Label(text: "0", font: .typeface(Typeface.named("Avenir Next", size: 32)), fontSize: 32)
+
+    var points = 0
+
+    override func didMove(toViewOfSize viewSize: Vector2) {
+        physicsWorld.gravity = Vector2(0, -400)   // pixels a second, squared
+        ship.position = Vector2(size.x / 2, 80)
+        ship.physicsBody = PhysicsBody(circleOfRadius: 20)
+        score.position = Vector2(size.x / 2, size.y - 40)
+        addChildren {
+            ship
+            score
+        }
+        run(.repeatForever(.sequence([
+            .run { [unowned self] in self.spawnRock() },
+            .wait(for: .milliseconds(800)),
+        ])))
+    }
+
+    override func update(_ deltaTime: Duration) {
+        // once a frame, before actions
+    }
+
+    func pointerMoved(to location: Vector2) {
+        ship.run(.move(to: Vector2(location.x, ship.position.y), duration: .milliseconds(100)))
+    }
+}
+```
+
+```swift
+// ContentView.swift
+import SwiftUI
+import DynamicSprite
+
+struct ContentView: View {
+
+    @State var game = Game(size: [390, 844])
+
+    var body: some View {
+        SpriteView(scene: game, debugOptions: [.showsFPS])
+            .onScenePointer { event in
+                if event.phase == .moved { game.pointerMoved(to: event.location) }
+            }
+            .ignoresSafeArea()
+    }
+}
+```
+
+Method names in this sketch follow swift-sprite where it has them; where
+swift-sprite has no hook yet (`didMove(toViewOfSize:)`), the design adds one
+upstream ([What swift-sprite needs](#what-swift-sprite-needs)).
+
+### Names that SwiftUI also has
+
+Every guest imports SwiftUI, and swift-sprite has some of its names:
+`Scene`, `Label`, `Color`, `Shader`. Swift reports a name as ambiguous only
+where a file imports both and uses it unqualified. So:
+
+- **Keep the game in files that don't import SwiftUI,** as above. There
+  swift-sprite's names are plain.
+- **In a file that imports both,** write `SpriteGraph.Scene`,
+  `SpriteCore.Color`, or SwiftUI's `SwiftUI.Label`. `SpriteView` and the
+  modifiers below need no such names.
+
+Nothing is renamed to avoid this: the names are swift-sprite's, and an app
+for an SDL host uses the same ones.
+
+### Input
+
+`SpriteView`'s pointers and keys come from its `Surface`, as
+`SurfaceEvents` has them, with each location converted into the scene's
+space by its `scaleMode`, `anchorPoint` and `camera`:
+
+```swift
+SpriteView(scene: game)
+    .onScenePointer { event in        // SpriteEvents.Pointer
+        let node = game.atPoint(event.location)
+        // event.phase, event.kind (touch, mouse, pen), event.buttons, event.id
+    }
+    .onSceneKey { event in            // DynamicGraphics' KeyEvent
+        if event.code == .space { game.jump() }
+    }
+```
+
+`SpriteEvents`, the object behind them, also keeps what's held down
+(`isPressed(_:)`, `pointers`), for a game that reads its input in
+`update(_:)` rather than in callbacks. Game controllers are
+`GameController.md`'s.
+
+swift-sprite has no per-node touch callbacks, and this adds none: input
+goes to the app, which asks the scene what's there (`atPoint`,
+`nodes(at:)`).
+
+### Text
+
+A `Label` draws from a `BitmapFont`: a glyph atlas, with a `TextShaper`
+that places glyphs. Fonts are their own module, `DynamicFonts`
+(`Fonts.md`), which sprites, 3D scenes and drawing share.
+`BitmapFont.typeface(_:)` adapts a `DynamicFonts` `Typeface` to
+swift-sprite, as `SpriteText`'s `RasterizedFont` adapts FreeType:
+
+- The atlas starts with the face's glyphs for printable ASCII and
+  Latin-1, from one `rasterize` call, uploaded as a texture.
+- The shaper is the face's `shape`. Glyphs a line needs that the atlas
+  doesn't have (another script, a ligature, a fallback face's) are
+  rasterized and added, and the texture is updated.
+- Shaped lines are cached by their text, so a label that doesn't change
+  doesn't call the host.
+- The face's scale is the `Surface`'s, so text is rasterized at the
+  pixels it's drawn at.
+
+Fonts in the bundle's `Fonts` folder are the host's to register
+(`Fonts.md`). Bitmap fonts the app ships (BMFont) and swift-sprite's
+debug font need no host.
+
+### Sound
+
+`HostSceneAudio`, set as the scene's `audioOutput`, plays the scene's
+`AudioNode`s and sound actions from files in the bundle, through `Audio`
+(`Audio.md`), or `DynamicMedia`'s `AudioPlayer` until `Audio` is built.
+Positional sound pans by the listener's position.
+
+### Assets
+
+- **Textures:** `Texture.named(_:)` reads a PNG from the bundle, decoded
+  in the guest by swift-png with its pure-Swift inflate (no system zlib).
+- **Atlases:** a `.atlas` folder, an Aseprite sheet or a libGDX atlas is
+  packed at build time by `Scripts/build-bundle.sh` with `SpriteFormats`, into one
+  PNG and a small binary index the guest reads with PureSwift's
+  swift-binary-parsing, as swift-scene reads its baked scenes
+  (`Scenes.md`). `TextureAtlas.named(_:)` reads it.
+- **Tile maps:** Tiled `.tmx` files are baked the same way, into what
+  `TileMap` and `TileSet` hold.
+- **SpriteKit `.sks` files** are later ([Not in this design](#not-in-this-design)).
+
+`SpriteFormats` reads these with Foundation, which the build machine has
+and a guest doesn't. Baking keeps Foundation out of the guest.
+
+## How it runs
+
+### The view
+
+`SpriteView(scene:isPaused:preferredFramesPerSecond:debugOptions:)` makes
+its `Surface` (`SurfaceProxy.make`) the first time it's shown, keeps it
+while the view is on screen, and puts its `GLSurface` in the render IR.
+No new node type: a host that draws `ExampleGL` draws a sprite scene.
+
+### A frame
+
+The `Surface`'s `frame(_:)` call:
+
+1. Input that arrived since the last frame goes to the view's handlers.
+2. `scene.present(on: backend, deltaTime:)`: swift-sprite's loop,
+   `update`, actions, physics with contacts, constraints, then the frame,
+   batched and drawn.
+3. Audio voices are handed to `audioOutput`.
+
+A view that's paused or off screen gets no frames, as a `Surface` gets
+none. `preferredFramesPerSecond` asks the host for that rate.
+
+### The GLES 2 backend
+
+`GLES2SpriteBackend`, a `SpriteRenderBackend` over `CGLES2`, in
+`DynamicSprite`:
+
+- One dynamic vertex buffer and one index buffer, refilled each frame;
+  one draw call per batch of the same texture, blend mode and shader.
+- swift-sprite's shaders in GLSL ES 1.00: plain, colorized, distance-field
+  text, lit sprites with normal maps and shadows, filters, and the app's
+  `Shader`s, which are already GLSL ES-shaped (`u_texture`,
+  `v_tex_coord`).
+- Effect nodes, scene shaders and `makeTexture(rendering:)` draw into
+  framebuffer objects. Crop masks use the stencil buffer, which a
+  `Surface` has.
+- Textures that aren't a power of two are clamped and not mipmapped, per
+  WebGL 1.
+- After `contextLost`, textures and buffers are made again from the
+  pixels the engine keeps, before the next frame draws.
+
+### No contract of its own
+
+Drawing, input and timing are `Surface`'s, fonts are `DynamicFonts`', and
+sound is `Audio`'s, so `DynamicSprite` declares no contract and needs no
+host module.
+
+## Packages
+
+| Module | Package | Embedded | What |
+|---|---|---|---|
+| `DynamicSprite` | `Packages/Games` | yes | re-exports `SpriteCore`, `SpriteGraph` and `SpritePhysics`; `SpriteView`, `SpriteEvents`, `GLES2SpriteBackend`, `Texture.named`, `TextureAtlas.named`, `BitmapFont.typeface`, `HostSceneAudio` |
+| `DynamicFonts`, `RuntimeFonts` | the main package, beside the other contracts | yes / host | fonts, shaping, glyph images and outlines (`Fonts.md`) |
+| `SpriteCore`, `SpriteGraph`, `SpritePhysics` | swift-sprite | yes, after the changes below | the engine |
+| `Physics2D` | swift-sprite, new | yes | Box2D v3 ported to Swift, under `SpritePhysics` ([Physics in Swift](#physics-in-swift)) |
+
+**A package of its own,** as `Packages/RuntimeWasm` is: swift-sprite
+needs macOS 15 and iOS 18, and this package supports macOS 12 and iOS 15.
+`Packages/Games` depends on this one by path, and on swift-sprite and
+swift-scene (`Scenes.md`).
+
+### What swift-sprite needs
+
+Upstream changes, each its own pull request, none of which changes what
+swift-sprite does on its current platforms:
+
+1. **Physics in Swift.** `SpritePhysics` moves from the C Box2D to
+   `Physics2D`, a port of it ([Physics in Swift](#physics-in-swift)).
+2. **`SpriteCore`, `SpritePhysics` and `SpriteGraph` build Embedded.** No
+   `@MainActor` (Embedded has none: `Implementation.md`), typed throws
+   in place of untyped, no casts to existentials that aren't
+   class-bound, and `Duration` only where Embedded has it. A CI job builds
+   them with the wasm Embedded SDK.
+3. **No weak references,** which Embedded Swift lacks: children keep an
+   `unowned(unsafe)` parent, cleared when they're removed.
+4. **Nothing in `SpriteGraph` needs SDL or FFmpeg.** `AudioNode` and
+   `VideoNode` already talk through `SceneAudioOutput` and
+   `SceneVideoOutput`; this keeps it so.
+5. **A hook for being shown,** `Scene.didMove(toViewOfSize:)` and
+   `willMoveFromView()`, called by whatever presents the scene (an SDL
+   window, a `SpriteView`), with the size it's shown at. It names no
+   view type, so `SpriteGraph` stays free of any toolkit.
+
+### Physics in Swift
+
+`SpritePhysics` is a Swift API over Box2D v3's C library, found by
+pkg-config. A guest can't link it, and compiling its C into every slice
+fights the slice rules: a slice is built freestanding, without a libc's
+headers, and may leave undefined only `rt_*`, `gl*` and a small libc set
+(§7.5). Box2D's C includes `<math.h>`, `<stdlib.h>` and `<assert.h>`,
+and would need shims and a C build for each target, iOS 6's armv7
+among them.
+
+So Box2D is ported to Swift, as `Physics2D`, in swift-sprite:
+
+- **A faithful port of Box2D v3** (MIT, its notice kept): the soft-step
+  solver, graph coloring, the dynamic tree broad phase, manifolds, GJK
+  distance, time of impact, joints, islands and sleeping, sensors and
+  events. Same algorithms, same constants, the same order of operations,
+  so a world steps as Box2D's does.
+- **`SpritePhysics` keeps its API.** No Box2D type is public in it today,
+  so apps don't change; what's under `PhysicsWorld`, `PhysicsBody`,
+  `PhysicsShape` and the joints does.
+- **Box2D's shape of data, in Swift.** Bodies, shapes and contacts are
+  structs in arrays named by index and generation, as Box2D's ids are,
+  so the hot loops have no reference counting. Buffers are
+  `UnsafeMutableBufferPointer`s owned by the world where it's measured to
+  matter.
+- **One thread.** Box2D's task callbacks are left out; a guest has one
+  executor.
+- **Wide solving with Swift's SIMD types,** where Box2D uses AVX2, SSE2
+  or NEON: `SIMD4<Float>` lanes, which become wasm `simd128` when the
+  guest is built with it, and scalar code otherwise.
+- **Checked against Box2D.** On macOS and Linux the C library stays as a
+  test oracle: the port's tests step the same worlds in both and compare
+  positions, velocities, contacts and sleep, frame by frame, as
+  swift-sprite's tests compare with SpriteKit. Box2D's own unit tests and
+  samples are ported as the first cases.
+- **Measured.** A benchmark of Box2D's own (the pyramid, many falling
+  shapes, joint grids) runs in both, natively and under WasmKit and
+  wasm2c, with the guest's `-Osize`. Its numbers go in `Implementation.md`.
+
+Once the port matches, `CBox2D` leaves swift-sprite's library targets and
+stays only in its tests.
+
+Physics is the largest piece of this design. Until `Physics2D` is done,
+`SpriteGraph` builds in a guest without a physics world (bodies are kept
+but don't move), so the rest of the work isn't held up.
+
+## Not in this design
+
+- **`.sks` scene files.** `SpriteFormats` reads them with Foundation.
+  Next: bake them at build time as atlases are.
+- **`VideoNode`.** Video is `DynamicMedia`'s `VideoPlayer`, beside the
+  scene. A `SceneVideoOutput` over it would copy every frame into the
+  guest.
+- **Metal, and GL ES 3 / WebGL 2.** One backend, on what `Surface` has.
+- **SpriteKit's API.** swift-sprite's is the one; a SpriteKit layer could
+  sit on it later, but isn't planned.
+- **Game Center, haptics and controllers** are other contracts.
+
+## Alternatives weighed
+
+- **SpriteKit's API, with `SK` classes wrapping swift-sprite's nodes.**
+  Turned down in review on 2026-12-02: two objects per node and a layer
+  to keep in step, for an API the Swift-first one already covers.
+- **The host draws, with SpriteKit on Apple platforms** and swift-sprite
+  elsewhere, the tree in the render IR as `Map`'s content is: the tree's
+  state and the app's callbacks would cross every frame, and there would
+  be two engines that differ.
+- **Renaming swift-sprite's types that SwiftUI has** (`Scene`, `Label`):
+  the app would then differ from one for an SDL host. Qualifying in the
+  few files that import both is enough.
+- **A GL ES 3 / WebGL 2 `Surface` first:** easier shaders and no
+  power-of-two rules, but every host's `Surface` changes first. GL ES 2
+  is enough for sprites.
+
+## Example and tests
+
+`examples/ExampleSprites`: a small game. A ship moved by a pointer or the
+arrow keys, rocks spawned by actions, physics contacts, a score in a
+host font, a sound on each hit, a particle emitter, a tile map
+background, and a camera that follows. It runs under WasmKit, as a
+sealed slice and through wasm2c, as `ExampleGL` does.
+
+- **Frontend:** `SpriteView` makes one `GLSurface` node and keeps it
+  across updates; pausing stops frames.
+- **`DynamicSprite`:** pointer locations in scene space for each scale
+  mode, an anchor and a camera; `isPressed`; atlases and tile maps read
+  back from their baked form equal what `SpriteFormats` decodes.
+- **The GLES 2 backend,** under the Mesa test host (`test-gl-mesa.sh`):
+  the frames swift-sprite's SDL tests compare with SpriteKit's pixels,
+  drawn through `CGLES2` and compared the same way.
+- **`BitmapFont.typeface`:** over a stand-in `FontFace`, shaping is
+  cached, and glyphs missing from the atlas are added to it. The fonts
+  themselves are tested in `Fonts.md`'s tests.
+
+## Decided in review
+
+Approved on 2026-12-02.
+
+1. **swift-sprite's own API,** not SpriteKit's. Decided 2026-12-02.
+2. **The engine runs in the guest,** on `Surface`, rather than the host
+   drawing.
+3. **`DynamicSprite` re-exports the engine,** so a guest imports one
+   module, and the engine's names stay as they are; files that import
+   SwiftUI too qualify the few it shares.
+4. **Input is the view's,** in scene coordinates, rather than callbacks
+   on nodes.
+5. **`Label`s use `DynamicFonts`** (`Fonts.md`) through swift-sprite's
+   `BitmapFont` and `TextShaper`; sprites have no contract of their own.
+6. **Atlases and tile maps are baked at build time;** `.sks` files wait.
+7. **`Packages/Games`**, one package for sprites and scenes.
+8. **Physics is ported to Swift** (`Physics2D`, a faithful port of
+   Box2D v3, checked against the C library), rather than Box2D's C
+   compiled into each guest.
+9. **The five swift-sprite changes** upstream.
