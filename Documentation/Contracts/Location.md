@@ -17,13 +17,20 @@ Guest-side Swift: `LocationAuthorization`, `LocationAccuracyAuthorization`,
 Location is the most layered permission on every platform. The contract
 exposes each layer instead of hiding it:
 
-1. **Services enabled.** Check the static `isLocationServicesEnabled()`.
-   When location is off system-wide, no prompt can appear and requests fail
-   with `.servicesDisabled`.
+1. **Services enabled.** Ask the static `isLocationServicesEnabled(_:)`,
+   which answers through a `LocationServicesCallback`, once, on the main
+   thread. Hosts ask a service for it (Core Location, off the main thread;
+   GeoClue over D-Bus), so it never blocks. When location is off
+   system-wide, no prompt can appear and requests fail with
+   `.servicesDisabled`. It was `isLocationServicesEnabled() -> Bool` until
+   Linux had to block the main thread on D-Bus to answer it; the contract
+   is still version 1, so it changed in place.
 2. **Status.** The static `authorizationStatus()` and
-   `accuracyAuthorization()` never prompt. `make(_:)` never prompts either;
-   the delegate receives `didChangeAuthorization` once with the current
-   values.
+   `accuracyAuthorization()` never prompt and never wait: a host that has
+   to ask a service whether location is there at all (GeoClue on Linux)
+   answers `notDetermined` until it has heard back. `make(_:)` never prompts
+   either; the delegate receives `didChangeAuthorization` once with the
+   current values.
 3. **Foreground.** `requestWhenInUseAuthorization()`, called from a user
    action.
 4. **Precise, on demand.** If the user picked approximate, call
@@ -97,6 +104,7 @@ It's guest-side only; hosts never see it.
 | Call | Returns |
 |---|---|
 | `AsyncLocationManager.authorization`, `accuracyAuthorization` | current values, never prompt |
+| `await AsyncLocationManager.isLocationServicesEnabled` | whether location is on system-wide; `false` if the task is cancelled |
 | `requestWhenInUseAuthorization()`, `requestAlwaysAuthorization()` | the outcome; prompt only when the host would |
 | `requestFullAccuracy(_:)` | the accuracy authorization afterwards |
 | `currentLocation()` | one fix; throws `LocationError`, `cancelled` if the task is cancelled |
@@ -116,8 +124,8 @@ Every delegate method runs on the main thread (§6.4).
 final class Tracker: LocationManagerDelegate {
     var manager: LocationManagerProxy?
 
-    func start() {
-        guard LocationManagerProxy.isLocationServicesEnabled() else { return showServicesOff() }
+    func start() async {
+        guard await AsyncLocationManager.isLocationServicesEnabled else { return showServicesOff() }
         manager = LocationManagerProxy.make(self)
     }
 
