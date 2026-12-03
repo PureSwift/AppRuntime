@@ -101,7 +101,9 @@ public protocol Device: AnyObject {
 
     /// Turns the proximity sensor on; the screen may turn off while
     /// something is near. Stays off on devices without one; check
-    /// `isProximityMonitoringEnabled()`.
+    /// `isProximityMonitoringEnabled()`. Never waits: a host that has to
+    /// ask a service whether there's a sensor (iio-sensor-proxy on Linux)
+    /// reports it enabled until the answer says there isn't one.
     func setProximityMonitoringEnabled(_ enabled: Bool)
 
     func isProximityMonitoringEnabled() -> Bool
