@@ -12,7 +12,7 @@ import DynamicRuntime
 /// |---|---|
 /// | iOS / macOS | `CLLocationManager` |
 /// | Android | fused location provider (Google Play services), else `LocationManager` |
-/// | Linux | GeoClue 2 |
+/// | Linux | GeoClue 2, and iio-sensor-proxy's compass |
 @DynamicRuntime("org.pureswift.location.LocationManager", requires: .location)
 public protocol LocationManager: AnyObject {
 
@@ -32,7 +32,9 @@ public protocol LocationManager: AnyObject {
     /// the answer arrives later.
     static func isLocationServicesEnabled(_ callback: LocationServicesCallback)
 
-    /// Whether the device can report a compass heading.
+    /// Whether the device can report a compass heading. Never waits: a
+    /// host that asks a service (iio-sensor-proxy on Linux) answers `false`
+    /// until it has heard back.
     static func isHeadingAvailable() -> Bool
 
     /// Never prompts.
