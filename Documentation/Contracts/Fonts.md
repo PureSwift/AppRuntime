@@ -1,7 +1,10 @@
 # Fonts
 
-**Status:** a design, approved on 2026-12-02. Nothing here is
-implemented. What was decided is at the end.
+**Status:** built on 2026-12-03: `DynamicFonts` and `RuntimeFonts` here,
+Core Text in DarwinAppRuntime's `DarwinFonts`, FreeType, HarfBuzz and
+Fontconfig in LinuxAppRuntime's `LinuxFonts`. The Android and browser
+hosts are still to come. What was decided is at the end, and what
+changed while building after it.
 
 Module `DynamicFonts`: the platform's fonts, for a guest that draws text
 itself. A guest opens a font at a size, maps characters to glyphs,
@@ -98,9 +101,10 @@ is no call to register a file at run time.
 public protocol FontFace: AnyObject {
 
     /// `name` is a PostScript or family name, or nil for the system's
-    /// font with `weight` (100 to 900) and `design` (0 default, 1 serif,
-    /// 2 rounded, 3 monospaced). `size` in points, `scale` in pixels per
-    /// point. Nil if there's no such font.
+    /// font with `weight` (100 to 900, `Typeface.Weight`) and `design`
+    /// (0 default, 1 serif, 2 rounded, 3 monospaced, `Typeface.Design`).
+    /// `size` in points, `scale` in pixels per point. Nil if there's no
+    /// such font: a name the host doesn't have isn't swapped for another.
     static func make(name: String?, size: Float, scale: Float, weight: Int32, design: Int32) -> Self?
 
     /// The names of the fonts in the app's bundle, one per line.
@@ -113,7 +117,7 @@ public protocol FontFace: AnyObject {
     func metrics() -> [UInt8]
 
     /// Each character's glyph in this face, a u32 each, 0 for none.
-    func glyphs(for characters: String) -> [UInt8]
+    func glyphs(_ characters: String) -> [UInt8]
 
     /// Shapes one line. `features` is OpenType features as HarfBuzz
     /// writes them ("-liga,+ss01"), or empty. For each glyph, in visual
@@ -124,7 +128,7 @@ public protocol FontFace: AnyObject {
 
     /// A fallback face this face's `shape` used, by its identifier, so
     /// the guest can rasterize from it. Nil once it's gone.
-    func fallback(_ identifier: Int32) -> Self?
+    func fallback(_ identifier: Int32) -> FontFace?
 
     /// For each glyph given (u32s): width, height (u16s, pixels),
     /// bearing x, bearing y (i16s, pixels), flags (u8: 1 color), then its
@@ -134,7 +138,7 @@ public protocol FontFace: AnyObject {
     /// The glyph's outline in points, y up: a verb (u8: 0 move, 1 line,
     /// 2 quad, 3 cubic, 4 close) and its points (f32 pairs). Empty for a
     /// glyph without one.
-    func outline(_ glyph: UInt32) -> [UInt8]
+    func outline(_ glyph: Int32) -> [UInt8]
 }
 ```
 
@@ -143,16 +147,25 @@ belong to the face that found them.
 
 ## The shared host
 
-`RuntimeFonts`: `HostFontFace` over Core Text on Apple platforms, and
-over FreeType, HarfBuzz and Fontconfig on Linux, with `HostFontsModule`,
-which registers the bundle's `Fonts` folder at launch. swift-sprite's
-`SpriteText` already does the Linux half (FreeType rasterizing, HarfBuzz
-shaping, a font catalog), and `RuntimeFonts` follows it.
+`RuntimeFonts`: `HostFontFace`, which answers the contract over a
+`FontEngine` the host sets, and `HostFontsModule`, which registers the
+bundle's `Fonts` folder at launch. `HostFontFace` checks what the guest
+sends (sizes, weights rounded to a hundred, at most 4096 glyphs to a
+call), numbers the fallback faces shaping used, and packs the records.
+The engines are the hosts':
+
+- **DarwinAppRuntime's `DarwinFonts`:** `CoreTextFontEngine`.
+- **LinuxAppRuntime's `LinuxFonts`:** `FreeTypeFontEngine`, which follows
+  swift-sprite's `SpriteText` (FreeType rasterizing, HarfBuzz shaping)
+  and finds fonts and fallbacks with Fontconfig.
+- **Android** calls the framework's Java API through swift-java, as
+  Silica's `SilicaAndroid` does, so faces, shaping and fallback are the
+  system's own (Minikin, over HarfBuzz and FreeType).
 
 | | Rasterize | Shape | Outline | Fallback |
 |---|---|---|---|---|
 | Core Text | `CTFontDrawGlyphs` into an 8-bit gray context | `CTLine` runs | `CTFontCreatePathForGlyph` | Core Text's cascade list |
-| FreeType + HarfBuzz | `FT_Render_Glyph`, no hinting | `hb_shape` | `FT_Outline_Decompose` | Fontconfig's match for the missing character |
+| FreeType + HarfBuzz | `FT_Render_Glyph`, no hinting | `hb_shape`, one run per face | `FT_Outline_Decompose` | Fontconfig's match for the missing character |
 | Android | `Canvas.drawGlyphs` into an `ALPHA_8` bitmap | `TextShaper` (API 31), else `Paint.getTextRunAdvances` per character | `Paint.getTextPath` | the system's font fallback |
 | Browser | `OffscreenCanvas.fillText` per glyph's character | the canvas's own, per run; no glyph indexes, so shaped runs come back as characters | none for system fonts; the app's own fonts parsed in the host | the browser's |
 
@@ -194,12 +207,19 @@ its name.
 
 No example of its own: `ExampleSprites` draws its score with it.
 
-- **`DynamicFonts`:** records read back from bytes; a face's metrics and
-  shaped glyphs from a stand-in host.
-- **`RuntimeFonts`:** metrics, glyphs, shaped lines (kerning, a ligature,
-  Arabic in visual order), rasterized glyphs and outlines from a font in
-  its test fixtures, through Core Text and through FreeType; a fallback
-  for a missing character; bundle fonts registered by name.
+- **`DynamicFonts`:** records read back from bytes, and refused when
+  short or too large; the contract's descriptor; `Typeface` through the
+  runtime over a stand-in host.
+- **`RuntimeFonts`:** `HostFontFace` over a stand-in engine: what it
+  refuses without asking the engine, fallback numbers, the rasterize
+  limit, the bundle's fonts registered once, and `Typeface` through the
+  runtime.
+- **`DarwinFonts` and `LinuxFonts`:** metrics, glyphs, shaped lines
+  (kerning, Inter's `->` arrow through `calt`, both turned off by
+  feature), rasterized glyphs at two scales and outlines, from Inter in
+  their fixtures; the system font in each design; a fallback for a
+  missing character. Core Text also shapes Hebrew in visual order and
+  draws a colour emoji.
 
 ## Decided in review
 
@@ -212,3 +232,26 @@ Approved on 2026-12-02.
 3. **Bundle fonts are registered by the host** from a `Fonts` folder at
    launch.
 4. **`DrawingFont` can fold into `FontFace`** at Drawing's next review.
+
+## Changed while building
+
+On 2026-12-03:
+
+1. **The engines are the hosts' packages',** not `RuntimeFonts`'s: Core
+   Text in DarwinAppRuntime's `DarwinFonts`, and FreeType, HarfBuzz and
+   Fontconfig in LinuxAppRuntime's `LinuxFonts`, as each host's other
+   platform modules are. AppRuntime fetches none of them, and
+   `HostFontFace.engine` is nil until a host sets it.
+2. **`fallback(_:)` answers `FontFace?`,** since a contract's instance
+   method can't return `Self`; `outline(_:)` takes an `Int32`, since a
+   contract carries no `UInt32`, the glyph's bits as they are; and
+   `glyphs(_:)` has no argument label, as the other contracts' methods.
+3. **Core Text turns kerning off with a kern of 0,** since it doesn't read
+   `kern` as a feature setting: `-kern` sets `kCTKernAttributeName`.
+4. **FreeType's shaping isn't a bidi algorithm.** A line whose first run
+   is right to left is laid out run by run from the right; a line that
+   mixes directions keeps its runs in logical order. Core Text's lines are
+   ordered as Core Text orders them.
+5. **Not built for Embedded yet.** `DynamicFonts` uses nothing Embedded
+   lacks, but the toolchain with Embedded Swift wasn't installed, so no
+   guest slice was built with it.
