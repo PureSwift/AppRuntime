@@ -66,7 +66,9 @@ locked. Renderers own UI orientation (§9).
 
 **Proximity** exists on phones only. On other devices,
 `setProximityMonitoringEnabled(true)` leaves `isProximityMonitoringEnabled()`
-false. On iOS the screen turns off while something is near; Android hosts
+false. It never waits: where the host has to ask a service whether there's
+a sensor (iio-sensor-proxy over D-Bus on Linux), it reports monitoring
+enabled until the answer says there isn't one, then false. On iOS the screen turns off while something is near; Android hosts
 hold a `PROXIMITY_SCREEN_OFF_WAKE_LOCK` for the same behavior.
 
 **Not included:**
