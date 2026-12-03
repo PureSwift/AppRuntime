@@ -4,7 +4,7 @@ import DynamicRuntime
 /// commands to them. Reader role only; card emulation and peer-to-peer
 /// aren't part of the contract.
 ///
-/// Availability first: check `availability()` before offering an NFC
+/// Availability first: ask `availability(_:)` before offering an NFC
 /// feature. There is no runtime permission prompt. On iOS the system scan
 /// sheet that `begin` shows is the user's consent; on Android the `NFC`
 /// permission is granted at install.
@@ -17,9 +17,11 @@ import DynamicRuntime
 @DynamicRuntime("org.pureswift.nfc.Reader", requires: .nfc)
 public protocol NFCReader: AnyObject {
 
-    /// An `NFCAvailability` raw value: whether the device has NFC, and
-    /// whether the user turned it on (Android).
-    static func availability() -> Int32
+    /// Whether the device has NFC, and whether the user turned it on
+    /// (Android): an `NFCAvailability` raw value, through `callback`. A host
+    /// that has to ask a service (neard on Linux) answers once it has, so
+    /// the main thread never waits for it.
+    static func availability(_ callback: NFCAvailabilityCallback)
 
     static func make(_ delegate: NFCReaderDelegate) -> Self
 
