@@ -252,6 +252,6 @@ On 2026-12-03:
    is right to left is laid out run by run from the right; a line that
    mixes directions keeps its runs in logical order. Core Text's lines are
    ordered as Core Text orders them.
-5. **Not built for Embedded yet.** `DynamicFonts` uses nothing Embedded
-   lacks, but the toolchain with Embedded Swift wasn't installed, so no
-   guest slice was built with it.
+5. **Built for Embedded unchanged.** `guest.py` compiles `DynamicFonts`
+   and its dependencies as Embedded Swift for `linux-arm64` with Swift
+   6.4.2, in the `swift:6.4` image, and needed no changes.
