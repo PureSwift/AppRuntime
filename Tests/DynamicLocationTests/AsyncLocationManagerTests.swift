@@ -53,7 +53,9 @@ final class HostLocationManager: LocationManager {
 
     static func authorizationStatus() -> Int32 { status }
     static func accuracyAuthorization() -> Int32 { LocationAccuracyAuthorization.full.rawValue }
-    static func isLocationServicesEnabled() -> Bool { true }
+    static func isLocationServicesEnabled(_ callback: any LocationServicesCallback) {
+        callback.didGetServicesEnabled(true)
+    }
     static func isHeadingAvailable() -> Bool { true }
 
     static func make(_ delegate: any LocationManagerDelegate) -> HostLocationManager {
@@ -114,10 +116,15 @@ final class HostLocationManager: LocationManager {
         native.capabilities = nil
         LocationManagerProxy.register(HostLocationManager.self, in: native)
         LocationManagerDelegateProxy.registerInterface(in: native)
+        LocationServicesCallbackProxy.registerInterface(in: native)
         LocationProxy.register(HostLocation.self, in: native)
         HeadingProxy.register(HostHeading.self, in: native)
         HostLocationManager.status = LocationAuthorization.notDetermined.rawValue
         HostLocationManager.last = nil
+    }
+
+    @Test func servicesEnabledArrivesThroughTheCallback() async {
+        #expect(await AsyncLocationManager.isLocationServicesEnabled)
     }
 
     @Test func authorizationPromptsOnlyWhenUndecided() async {
