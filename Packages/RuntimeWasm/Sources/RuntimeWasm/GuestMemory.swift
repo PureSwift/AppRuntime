@@ -30,13 +30,13 @@ struct GuestMemory {
         let count = Int(count)
         guard count > 0 else { return [] }
         try check(offset, count)
-        return memory.withUnsafeBufferPointer(offset: UInt(offset), count: count) { Array($0) }
+        return try memory.withUnsafeBufferPointer(offset: UInt(offset), count: count) { Array($0) }
     }
 
     func write(_ bytes: [UInt8], at offset: UInt32) throws {
         guard !bytes.isEmpty else { return }
         try check(offset, bytes.count)
-        memory.withUnsafeMutableBufferPointer(offset: UInt(offset), count: bytes.count) { buffer in
+        try memory.withUnsafeMutableBufferPointer(offset: UInt(offset), count: bytes.count) { buffer in
             buffer.copyBytes(from: bytes)
         }
     }

@@ -108,7 +108,7 @@ public final class WasmGL {
         }
         // GL doesn't call back into the guest, so its memory can't move
         // while the pointer is held.
-        let result = memory.withUnsafeMutableBufferPointer(offset: 0, count: memory.byteCount) { buffer in
+        let result = try memory.withUnsafeMutableBufferPointer(offset: 0, count: memory.byteCount) { buffer in
             context.base = buffer.baseAddress?.assumingMemoryBound(to: UInt8.self)
             context.size = UInt64(buffer.count)
             return rt_gl_call(&context, index, slots)
