@@ -29,6 +29,9 @@ jobs:
       - name: Test the WasmKit engine
         working-directory: Packages/RuntimeWasm
         run: swift test
+      - name: Test the games package
+        working-directory: Packages/Games
+        run: swift test
       - name: Test the scripts
         run: python3 -m unittest discover -s Scripts -p 'test_*.py'
 
@@ -50,3 +53,6 @@ jobs:
         run: swift build --build-tests
       - name: Test
         run: swift test --skip-build
+      - name: Test the games package
+        working-directory: Packages/Games
+        run: swift test
