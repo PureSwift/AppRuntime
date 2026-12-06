@@ -39,6 +39,8 @@ let package = Package(
                 .product(name: "DynamicGraphics", package: "AppRuntime"),
                 .product(name: "DynamicSwiftUI", package: "AppRuntime"),
                 .product(name: "DynamicFiles", package: "AppRuntime"),
+                .product(name: "DynamicMedia", package: "AppRuntime"),
+                .product(name: "DynamicFonts", package: "AppRuntime"),
             ]
         ),
         // The baked atlas and tile map indexes, which sprite-bake writes
