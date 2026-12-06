@@ -1331,6 +1331,35 @@ def build_slices(arguments):
             print(f"skipped {target_id}: {missing}")
 
 
+SPRITES = "Sprites"
+
+
+def copy_resources(resources, destination, package):
+    """Copies an app's resources into its bundle, baking a `Sprites` folder
+    with the package's `sprite-bake` (Packages/Games): a guest reads the
+    baked atlases and tile maps that `SpriteAssets.load()` loads, not the
+    sources."""
+    resources = Path(resources)
+    sprites = resources / SPRITES
+    if not sprites.is_dir():
+        shutil.copytree(resources, destination)
+        return
+
+    def skip_sprites(directory, names):
+        return [SPRITES] if Path(directory).resolve() == resources.resolve() else []
+
+    shutil.copytree(resources, destination, ignore=skip_sprites)
+    bake_sprites(sprites, Path(destination) / SPRITES, package)
+
+
+def bake_sprites(sprites, output, package):
+    """Runs `sprite-bake`, which the package has as a product of its own or
+    of Packages/Games, built for this machine."""
+    run(["swift", "run", "--package-path", package, "sprite-bake", Path(sprites).resolve(), Path(output).resolve()],
+        quiet=True, environment=HOST_ENVIRONMENT)
+    print(f"baked {sprites}")
+
+
 def build_bundle(arguments):
     manifest = arguments.loaded_manifest = load_manifest(arguments) if arguments.manifest else None
     if manifest is None:
@@ -1384,7 +1413,7 @@ def build_bundle(arguments):
         shutil.copy(built, destination)
 
     if resources:
-        shutil.copytree(resources, bundle / "resources")
+        copy_resources(resources, bundle / "resources", builder.package)
     if icon:
         shutil.copy(icon, bundle / "icon.png")
     if getattr(arguments, "google_services", None):
