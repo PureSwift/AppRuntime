@@ -17,6 +17,7 @@ API, and what's generated from it.
 - Packages/LinkedSlice/Tests/CFakeGL: a GL that only writes down what it's
   asked, for tests that link an app's library. It defines every function,
   as a real GL library does.
+- Packages/Games/Tests/CFakeGL: the same GL, for DynamicSprite's tests.
 
 wasm2c-shim.py imports this module for the wrappers that connect a
 translated module's `env.gl` imports to the shim.
@@ -44,6 +45,8 @@ SHIM_HEADER = ROOT / "Sources" / "CRuntimeGL" / "include" / "gl_shim.h"
 SHIM_SOURCE = ROOT / "Sources" / "CRuntimeGL" / "gl_shim.c"
 FAKE_HEADER = ROOT / "Packages" / "LinkedSlice" / "Tests" / "CFakeGL" / "include" / "fake_gl.h"
 FAKE_SOURCE = ROOT / "Packages" / "LinkedSlice" / "Tests" / "CFakeGL" / "fake_gl.c"
+GAMES_FAKE_HEADER = ROOT / "Packages" / "Games" / "Tests" / "CFakeGL" / "include" / "fake_gl.h"
+GAMES_FAKE_SOURCE = ROOT / "Packages" / "Games" / "Tests" / "CFakeGL" / "fake_gl.c"
 
 # The wasm import module (§8.1).
 IMPORT_MODULE = "env.gl"
@@ -1497,7 +1500,8 @@ def fake_source():
 
 def outputs():
     return {GUEST_HEADER: guest_header(), SHIM_HEADER: shim_header(), SHIM_SOURCE: shim_source(),
-            FAKE_HEADER: FAKE_HEADER_TEXT, FAKE_SOURCE: fake_source()}
+            FAKE_HEADER: FAKE_HEADER_TEXT, FAKE_SOURCE: fake_source(),
+            GAMES_FAKE_HEADER: FAKE_HEADER_TEXT, GAMES_FAKE_SOURCE: fake_source()}
 
 
 def main():
