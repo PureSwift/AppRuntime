@@ -5,12 +5,69 @@ import CRuntime
 import DynamicFiles
 import DynamicFonts
 import DynamicGraphics
-import DynamicMedia
+import DynamicAudio
 import DynamicUI
 import RuntimeABI
 import RuntimeHost
-import RuntimeMedia
+import RuntimeAudio
 import RuntimeNative
+
+/// An audio platform that plays nothing: it writes down what it decodes
+/// and the voices it plays.
+final class LinkedTestAudio: AudioPlatform {
+
+    final class Output: PlatformAudioOutput {
+        let platform: LinkedTestAudio
+        init(_ platform: LinkedTestAudio) { self.platform = platform }
+        var state: AudioOutputState { .running }
+        func resume() {}
+        func setVolume(_ volume: Float) {}
+        func setMixesWithOthers(_ mixes: Bool) {}
+        func play(_ sound: any PlatformSound, volume: Float, pan: Float, rate: Float, loops: Int32,
+                  finished: @escaping () -> Void) -> (any PlatformVoice)? {
+            let voice = Voice(volume: volume, pan: pan, rate: rate, loops: loops)
+            platform.voices.append(voice)
+            return voice
+        }
+        func makeStream(sampleRate: Int, channels: Int, low: @escaping () -> Void) -> (any PlatformStream)? { nil }
+        func close() {}
+    }
+
+    final class Sound: PlatformSound {
+        let duration = 0.25
+        let channels = 1
+    }
+
+    final class Voice: PlatformVoice {
+        var volume: Float, pan: Float, rate: Float
+        let loops: Int32
+        init(volume: Float, pan: Float, rate: Float, loops: Int32) {
+            self.volume = volume
+            self.pan = pan
+            self.rate = rate
+            self.loops = loops
+        }
+        var isPlaying: Bool { true }
+        func setPaused(_ paused: Bool) {}
+        func setVolume(_ volume: Float) { self.volume = volume }
+        func setPan(_ pan: Float) { self.pan = pan }
+        func setRate(_ rate: Float) { self.rate = rate }
+        func stop() {}
+    }
+
+    var decoded: [HostAudioSource] = []
+
+    var voices: [Voice] = []
+
+    func makeOutput(for output: HostAudioOutput) -> (any PlatformAudioOutput)? {
+        Output(self)
+    }
+
+    func decode(_ source: HostAudioSource, streaming: Bool, completion: @escaping (Result<any PlatformSound, AudioError>) -> Void) {
+        decoded.append(source)
+        completion(.success(Sound()))
+    }
+}
 
 /// A host font with no engine behind it: each character a 6 by 8 box,
 /// 8 points apart.
@@ -99,11 +156,13 @@ extension LinkedSliceTests {
                                                         work: { $0() }, deliver: { $0() }))
         HostFilesModule.register(in: native)
         FontFaceProxy.register(LinkedBoxFontFace.self, in: native)
-        let platform = LinkedTestPlatform()
-        HostMediaPlayback.reset()
-        HostMediaPlayback.platform = platform
-        HostMediaModule.register(in: native)
-        defer { HostMediaPlayback.reset() }
+        let platform = LinkedTestAudio()
+        HostAudioOutput.reset()
+        HostAudioOutput.platform = platform
+        HostAudioOutput.work = { $0() }
+        HostAudioOutput.deliver = { $0() }
+        HostAudioModule.register(in: native)
+        defer { HostAudioOutput.reset() }
         TestRenderer.last = nil
         TestSurface.last = nil
         fake_gl_reset()
@@ -140,11 +199,14 @@ extension LinkedSliceTests {
         #expect(first.contains("glViewport(0, 0, 640, 960)"))
 
         // The first rock falls on the ship where it starts: a hit, with a
-        // sound from the bundle.
+        // sound from the bundle, loaded once and played once, panned by
+        // where it hit in the view.
         frames(seconds: 2)
         #expect(score() == "Dodged 0  Hits 1")
-        let sound = try #require(platform.engines.first)
-        #expect(sound.source == .file(path: resources.appendingPathComponent("Sounds/hit.wav").path))
+        #expect(platform.decoded == [.file(path: resources.appendingPathComponent("Sounds/hit.wav").path)])
+        let hit = try #require(platform.voices.first)
+        #expect(platform.voices.count == 1)
+        #expect((-1 ... 1).contains(hit.pan) && hit.loops == 0 && hit.rate == 1)
 
         // Held at the view's left edge, the ship lets the next rocks by.
         surface.delegate.pointer(surface, id: 0, kind: 0, phase: 0, x: 4, y: 900, buttons: 1, timestamp: timestamp)
