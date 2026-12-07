@@ -29,6 +29,40 @@ import SpriteGraph
         ]
     )
 
+    static let font = BakedFont(
+        image: "tiny.font.png", filtering: .nearest, lineHeight: 10, base: 8, size: 8,
+        glyphs: [
+            BakedFont.Glyph(scalar: 32, rect: Rect(x: 0, y: 0, width: 0, height: 0), offset: .zero, advance: 3),
+            BakedFont.Glyph(scalar: 0x1F680, rect: Rect(x: 1, y: 2, width: 3, height: 5), offset: Vector2(1, -2),
+                            advance: 4.5),
+        ],
+        kernings: [BakedFont.Kerning(first: 65, second: 66, amount: -1)]
+    )
+
+    @Test func fontsRoundTrip() throws {
+        #expect(try BakedFont(baked: Self.font.encoded()) == Self.font)
+        #expect(Array(Self.font.encoded().prefix(8)) == [0x53, 0x50, 0x46, 0x4E, 1, 0, 0, 0])
+    }
+
+    @Test func fontsRejectBadValues() {
+        // A scalar that isn't one: a surrogate.
+        var surrogate = Self.font
+        surrogate.glyphs[0].scalar = 0xD800
+        #expect(throws: BakedFormatError.invalidValue) { try BakedFont(baked: surrogate.encoded()) }
+        var kerning = Self.font
+        kerning.kernings[0].second = 0x11_0000
+        #expect(throws: BakedFormatError.invalidValue) { try BakedFont(baked: kerning.encoded()) }
+        // No size, or a negative rect.
+        var size = Self.font
+        size.size = 0
+        #expect(throws: BakedFormatError.invalidValue) { try BakedFont(baked: size.encoded()) }
+        var negative = Self.font
+        negative.glyphs[1].rect.size.y = -1
+        #expect(throws: BakedFormatError.invalidValue) { try BakedFont(baked: negative.encoded()) }
+        #expect(throws: BakedFormatError.trailingBytes) { try BakedFont(baked: Self.font.encoded() + [0]) }
+        #expect(throws: BakedFormatError.wrongMagic) { try BakedFont(baked: Self.atlas.encoded()) }
+    }
+
     @Test func atlasesRoundTrip() throws {
         #expect(try BakedAtlas(baked: Self.atlas.encoded()) == Self.atlas)
     }
@@ -53,11 +87,12 @@ import SpriteGraph
     }
 
     @Test func everyTruncationFails() {
-        for bytes in [Self.atlas.encoded(), Self.map.encoded()] {
+        for bytes in [Self.atlas.encoded(), Self.map.encoded(), Self.font.encoded()] {
             for length in 0 ..< bytes.count {
                 let short = Array(bytes.prefix(length))
                 #expect(throws: (any Error).self) { try BakedAtlas(baked: short) }
                 #expect(throws: (any Error).self) { try BakedTileMap(baked: short) }
+                #expect(throws: (any Error).self) { try BakedFont(baked: short) }
             }
         }
     }
