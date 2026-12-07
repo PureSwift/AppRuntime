@@ -79,6 +79,21 @@ import SpriteBaking
         #expect(CountedSound.played == ["Sounds/hit.wav"])
     }
 
+    /// sparks.sks keeps the burst the game used to build by hand.
+    @Test func sparksComeFromTheBakedScene() async throws {
+        _ = try await game()
+        let emitter = try #require(try SpriteAssets.shared.scene(named: "sparks") as? ParticleEmitter)
+        #expect(emitter.particleTexture?.id == Texture.named("spark").id)
+        #expect(emitter.particleTexture?.textureSize == Texture.named("spark").textureSize)
+        #expect(emitter.particleBirthRate == 600 && emitter.numParticlesToEmit == 24)
+        #expect(emitter.particleLifetime == 0.5 && emitter.particleLifetimeRange == 0)
+        #expect(emitter.particleSpeed == 140 && emitter.particleSpeedRange == 60)
+        // SpriteKit keeps 2π as a Double makes it, one ulp from 2 * Float.pi.
+        #expect(abs(emitter.emissionAngleRange - 2 * Float.pi) < 1e-5)
+        #expect(emitter.particleAlphaSpeed == -2)
+        #expect(emitter.particleAlpha == 1 && emitter.particleScale == 1 && emitter.zPosition == 5)
+    }
+
     @Test func theArrowKeysAndAPointerMoveTheShip() async throws {
         let (game, _, input) = try await game()
         input.receive(KeyEvent(code: .left, pressed: true, modifiers: [], isRepeat: false, timestamp: 0))

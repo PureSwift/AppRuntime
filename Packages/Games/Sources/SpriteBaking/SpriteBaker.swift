@@ -7,6 +7,7 @@ import BakedSprites
 import Foundation
 import SpriteCore
 import SpriteFormats
+import SpriteScene
 
 /// Bakes an app's `Sprites` folder for a guest, on the build machine.
 ///
@@ -22,12 +23,20 @@ import SpriteFormats
 /// | `name.tmx` (Tiled) | `name.spritemap`, `name.sheet0.png`… |
 /// | `name.fnt` (BMFont: text, XML or binary) | `name.spritefont`, `name.font.png` |
 /// | `name.png` | `name.png`, as it is |
+/// | `name.sks` (SpriteKit scene or node) | `name.spritescene`, `name.image0.png`… |
+/// | `name.sks` (SpriteKit tile sets) | `name.spritetileset`, `name.image0.png`… |
+/// | `name.sks` (SpriteKit action library) | `name.spriteactions`, `name.image0.png`… |
 ///
 /// Atlas regions come out untrimmed and upright: what `DecodedAtlas`
 /// repacks is what's baked. A font's pages become one image. A PNG one of the
 /// sources draws from, such as an Aseprite sheet's image or a font's page, is
 /// baked with it and not copied. Other files, and
 /// folders other than atlases, are left out, though a source may read them.
+///
+/// A `.sks` keeps what swift-sprite's `SpriteScene` reads of it. Images it
+/// holds become PNGs beside it, the `.fsh` shader files it names are put in
+/// it, and every image, atlas region, referenced scene and named tile set it
+/// uses must be in the folder: the bake fails naming the one that isn't.
 public enum SpriteBaker {
 
     public struct Failure: Error, CustomStringConvertible {
@@ -45,6 +54,9 @@ public enum SpriteBaker {
         var output: [String: [UInt8]] = [:]
         var drawnFrom: Set<String> = []
         var loose: [String] = []
+        var scenes: [String] = []
+        // Each atlas's region names, by the atlas's name.
+        var atlasRegions: [String: Set<String>] = [:]
 
         func add(_ name: String, _ bytes: [UInt8]) throws {
             guard output.updateValue(bytes, forKey: name) == nil else {
@@ -60,15 +72,15 @@ public enum SpriteBaker {
             switch ((name as NSString).pathExtension.lowercased(), isDirectory.boolValue) {
             case ("atlas", true), ("atlasc", true):
                 let decoded = try await SpriteKitAtlas.decode(at: url)
-                try bakeAtlas(decoded, named: stem, into: add)
+                atlasRegions[stem] = try bakeAtlas(decoded, named: stem, into: add)
             case ("atlas", false):
                 let document = try TextAtlas.parse(String(decoding: Data(contentsOf: url), as: UTF8.self))
                 drawnFrom.formUnion(document.pages.map(\.imageName))
-                try bakeAtlas(try await TextAtlas.decode(at: url), named: stem, into: add)
+                atlasRegions[stem] = try bakeAtlas(try await TextAtlas.decode(at: url), named: stem, into: add)
             case ("json", false):
                 let (sheet, decoded) = try await AsepriteSheet.decode(at: url)
                 drawnFrom.insert(sheet.imageName)
-                try bakeAtlas(decoded, named: stem, into: add)
+                atlasRegions[stem] = try bakeAtlas(decoded, named: stem, into: add)
             case ("tmx", false):
                 var read: [URL] = []
                 let map = try TiledMap.decode(Data(contentsOf: url), relativeTo: directory) { resource in
@@ -87,6 +99,8 @@ public enum SpriteBaker {
                 try bakeFont(font, named: stem, into: add)
             case ("png", false):
                 loose.append(name)
+            case ("sks", false):
+                scenes.append(name)
             default:
                 continue
             }
@@ -97,7 +111,110 @@ public enum SpriteBaker {
             _ = try PixelBuffer(png: bytes)
             try add(name, bytes)
         }
+        let images = Set(loose.filter { !drawnFrom.contains($0) }.map { ($0 as NSString).deletingPathExtension })
+        try bakeScenes(scenes, in: directory, images: images, atlases: atlasRegions, into: add)
         return output
+    }
+
+    /// What a scene file decodes to.
+    private enum SceneFile {
+        case scene(SpriteKitSceneArchive)
+        case tileSets([SpriteKitTileSetArchive])
+        case actions(SpriteKitActionArchive)
+    }
+
+    private static func bakeScenes(_ names: [String], in directory: URL, images: Set<String>,
+                                   atlases: [String: Set<String>],
+                                   into add: (String, [UInt8]) throws -> Void) throws {
+        var files: [(name: String, file: SceneFile)] = []
+        for name in names {
+            let data = try Data(contentsOf: directory.appending(path: name))
+            do {
+                files.append((name, .scene(try SpriteKitSceneArchive.decode(data))))
+            } catch let sceneError {
+                if let sets = try? SpriteKitTileSetArchive.decode(data), !sets.isEmpty {
+                    files.append((name, .tileSets(sets)))
+                } else if let library = try? SpriteKitActionArchive.decode(data) {
+                    files.append((name, .actions(library)))
+                } else {
+                    throw Failure("\(name) isn't a scene, tile set or action archive swift-sprite reads: \(sceneError)")
+                }
+            }
+        }
+        let sceneNames = Set(files.compactMap { file -> String? in
+            guard case .scene = file.file else { return nil }
+            return (file.name as NSString).deletingPathExtension
+        })
+        var tileSetNames: Set<String> = []
+        for case let (_, .tileSets(sets)) in files {
+            tileSetNames.formUnion(sets.compactMap(\.name))
+        }
+
+        for (name, file) in files {
+            let stem = (name as NSString).deletingPathExtension
+            var held: [(name: String, pixels: PixelBuffer)] = []
+            // Images the archive holds become PNGs beside it; named ones are
+            // checked against the folder and named as the app looks them up.
+            let place = { (reference: SpriteKitSceneArchive.TextureReference) throws(Failure) -> SpriteKitSceneArchive.TextureReference in
+                if let pixels = reference.image {
+                    let image: String
+                    if let index = held.firstIndex(where: { $0.pixels == pixels }) {
+                        image = held[index].name
+                    } else {
+                        image = "\(stem).image\(held.count)"
+                        held.append((image, pixels))
+                    }
+                    return SpriteKitSceneArchive.TextureReference(imageName: image, filtering: reference.filtering)
+                }
+                var (atlas, image) = BakedScene.imageName(reference.subtextureName ?? reference.imageName)
+                if let named = reference.atlasName { atlas = BakedScene.imageName(named).image }
+                if let atlas {
+                    guard atlases[atlas]?.contains(image) == true else {
+                        throw Failure("\(name) uses \(image) in the atlas \(atlas), which isn't in the folder")
+                    }
+                    return SpriteKitSceneArchive.TextureReference(imageName: image, atlasName: atlas,
+                                                                  subtextureName: image, filtering: reference.filtering)
+                }
+                guard images.contains(image) || atlases.values.contains(where: { $0.contains(image) }) else {
+                    throw Failure("\(name) uses the image \(image), which isn't in the folder")
+                }
+                return SpriteKitSceneArchive.TextureReference(imageName: image, filtering: reference.filtering)
+            }
+            let baked: [UInt8], fileExtension: String
+            switch file {
+            case let .scene(archive):
+                var archive = try archive.mapTextureReferences(place)
+                archive = archive.inliningShaderSources { file in
+                    try? String(contentsOf: directory.appending(path: file), encoding: .utf8)
+                }
+                if let shader = archive.shaderFileNames.first {
+                    throw Failure("\(name) uses the shader \(shader), which isn't in the folder")
+                }
+                for reference in archive.referenceNames {
+                    let scene = BakedScene.sceneName(forReference: reference)
+                    guard sceneNames.contains(scene) else {
+                        throw Failure("\(name) refers to the scene \(scene), which isn't in the folder")
+                    }
+                }
+                for set in archive.tileSetNames where !tileSetNames.contains(set) {
+                    throw Failure("\(name) uses the tile set \(set), which isn't in the folder")
+                }
+                baked = archive.encoded()
+                fileExtension = BakedScene.sceneExtension
+            case let .tileSets(sets):
+                var mapped: [SpriteKitTileSetArchive] = []
+                for set in sets { mapped.append(try set.mapTextureReferences(place)) }
+                baked = SpriteKitTileSetArchive.encoded(mapped)
+                fileExtension = BakedScene.tileSetExtension
+            case let .actions(library):
+                baked = try library.mapTextureReferences(place).encoded()
+                fileExtension = BakedScene.actionsExtension
+            }
+            for image in held {
+                try add(image.name + ".png", CompressedPNG.encode(image.pixels))
+            }
+            try add("\(stem).\(fileExtension)", baked)
+        }
     }
 
     /// Whether two URLs name the same folder, however they're spelled.
@@ -119,8 +236,10 @@ public enum SpriteBaker {
         }
     }
 
+    /// Returns the atlas's region names.
+    @discardableResult
     private static func bakeAtlas(_ decoded: DecodedAtlas, named name: String,
-                                  into add: (String, [UInt8]) throws -> Void) throws {
+                                  into add: (String, [UInt8]) throws -> Void) throws -> Set<String> {
         let backend = RecordingBackend()
         let atlases = try decoded.makeTextureAtlases(backend: backend)
         var pages: [BakedAtlas.Page] = []
@@ -132,6 +251,7 @@ public enum SpriteBaker {
             pages.append(BakedAtlas.Page(image: image, filtering: filtering, regions: regions))
         }
         try add("\(name).\(BakedAtlas.fileExtension)", BakedAtlas(pages: pages).encoded())
+        return Set(pages.flatMap { $0.regions.map(\.name) })
     }
 
     private static func bakeFont(_ font: DecodedBMFont, named name: String,

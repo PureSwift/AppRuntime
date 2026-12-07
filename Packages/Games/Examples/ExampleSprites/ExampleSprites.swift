@@ -236,18 +236,15 @@ final class SpaceGame: SpriteScene {
         sound.run(.sequence([.wait(for: .seconds(1)), .removeFromParent()]))
     }
 
+    /// A burst from `sparks.sks`, which Scripts/make-example-sparks.swift
+    /// writes with SpriteKit and sprite-bake bakes.
     func sparks(at position: Vector2) {
-        let emitter = ParticleEmitter()
-        emitter.particleTexture = .named("spark")
-        emitter.particleBirthRate = 600
-        emitter.numParticlesToEmit = 24
-        emitter.particleLifetime = 0.5
-        emitter.particleSpeed = 140
-        emitter.particleSpeedRange = 60
-        emitter.emissionAngleRange = 2 * Float.pi
-        emitter.particleAlphaSpeed = -2
+        // Baked and checked with the sprites: a failure here is a bug, as a
+        // missing Texture.named is.
+        guard let emitter = try? SpriteAssets.shared.scene(named: "sparks") else {
+            fatalError("No sparks scene: were the sprites loaded?")
+        }
         emitter.position = position
-        emitter.zPosition = 5
         world.addChild(emitter)
         emitter.run(.sequence([.wait(for: .seconds(1)), .removeFromParent()]))
     }
@@ -324,6 +321,7 @@ struct ExampleSpritesApp: App {
         case let .index(path, _): "\(path) is damaged"
         case let .missingImage(index, image): "\(index) names \(image), which isn't there"
         case let .regionOutside(index, region): "\(index) puts \(region) outside its image"
+        case let .scene(path, _): "\(path) is damaged or names what isn't there"
         }
     }
 

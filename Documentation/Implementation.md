@@ -1983,7 +1983,11 @@ numbers come from swift-sprite's `physics2d-benchmark` (at `-O`, and with
    (`test-gl-mesa.sh --product ExampleSprites`). `Physics2D`'s
    benchmark is measured (§4, "Physics2D benchmark"). BMFont files
    are baked with the sprites (`.spritefont`), and the example's
-   "PAUSED" is in one.
+   "PAUSED" is in one. SpriteKit `.sks` files are baked too: swift-sprite's
+   `SpriteScene` holds what `SpriteFormats` reads of them and builds
+   Embedded, with a binary form (swift-sprite #76, #77, #78), so
+   `SpriteAssets.scene(named:)` builds their nodes in the guest; the
+   example's sparks are `sparks.sks`.
 32. Scenes (`Documentation/Contracts/Scenes.md`), approved as a design:
    swift-scene's `SceneGraph` in a guest, the same way. Upstream:
    `SceneCore` and `SceneGraph` building Embedded, the renderer moved to
