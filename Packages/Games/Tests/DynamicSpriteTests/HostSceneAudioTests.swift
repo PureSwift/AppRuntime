@@ -12,6 +12,8 @@ final class ScriptedSound: HostSceneAudio.Sound {
 
     var volume: Float = 1
 
+    var pan: Float = 0
+
     var rate: Float = 1
 
     var numberOfLoops = 0
@@ -142,5 +144,26 @@ final class ScriptedSound: HostSceneAudio.Sound {
         frame(scene)
         let sound = try #require(rig.sounds["theme.mp3"])
         #expect(abs(sound.volume - 0.25) < 0.0001)
+    }
+
+    @Test func panFollowsTheNodeAndItsSide() throws {
+        let rig = Rig()
+        let (scene, node) = scene(rig)
+        node.stereoPan = -0.5
+        frame(scene)
+        let sound = try #require(rig.sounds["theme.mp3"])
+        #expect(sound.pan == -0.5)
+
+        // Right of the listener by a quarter of the scene's width: half
+        // way to the right.
+        let listener = Node()
+        scene.addChild(listener)
+        scene.listener = listener
+        node.stereoPan = 0
+        node.isPositional = true
+        node.referenceDistance = 100
+        node.position = Vector2(50, 0)
+        frame(scene)
+        #expect(abs(sound.pan - 0.5) < 0.0001)
     }
 }
