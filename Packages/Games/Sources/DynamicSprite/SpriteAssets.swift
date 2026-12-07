@@ -11,7 +11,8 @@ import DynamicFiles
 import SpriteCore
 import SpriteGraph
 
-/// The app's baked sprites: its textures, atlases and tile maps, by name.
+/// The app's baked sprites: its textures, atlases, tile maps and bitmap
+/// fonts, by name.
 ///
 /// `Scripts/guest.py bundle` bakes the app's `resources/Sprites` folder
 /// with `sprite-bake`. A guest reads files only asynchronously, so the app
@@ -24,6 +25,7 @@ import SpriteGraph
 /// let ship = Sprite(texture: .named("ship"))
 /// let explosion = TextureAtlas.named("explosion")
 /// let level = SpriteAssets.shared.tileMap(named: "level")
+/// let title = Label(text: "PAUSED", font: .named("pixel"))
 /// ```
 ///
 /// - A loose PNG is a texture named for its file, without `.png`.
@@ -31,6 +33,8 @@ import SpriteGraph
 ///   Aseprite `name.json`. ``texture(named:)`` finds its regions too.
 /// - A Tiled `name.tmx` is a tile map, which ``tileMap(named:)`` makes a
 ///   node of.
+/// - A BMFont `name.fnt` is a bitmap font, which ``font(named:)`` gives,
+///   drawn with no host fonts.
 ///
 /// Textures go in `TextureStore.shared`, from which every `SpriteView`
 /// draws.
@@ -75,6 +79,8 @@ public final class SpriteAssets {
     private var atlases: [String: [TextureAtlas]] = [:]
 
     private var maps: [String: LoadedMap] = [:]
+
+    private var fonts: [String: BitmapFont] = [:]
 
     public init(store: TextureStore = .shared) {
         self.store = store
@@ -148,14 +154,20 @@ public final class SpriteAssets {
         }
     }
 
-    /// Adds baked files, by name: PNGs, `.spriteatlas` and `.spritemap`
-    /// indexes. Anything else is passed over.
+    /// Adds baked files, by name: PNGs, `.spriteatlas`, `.spritemap` and
+    /// `.spritefont` indexes. Anything else is passed over.
     ///
     /// Everything is decoded and checked before any texture is made, so a
     /// failure adds nothing.
     public func add(_ files: [String: [UInt8]]) throws(Error) {
         var atlasIndexes: [(name: String, atlas: BakedAtlas)] = []
         var mapIndexes: [(name: String, map: BakedTileMap)] = []
+        // Names beside the fonts, not in tuples with them: kept in
+        // (String, BakedFont) tuples, the sealed macOS slice built by Swift
+        // 6.4.2's Embedded -Osize crashed storing the font, hashing a name
+        // made of garbage (Implementation.md, finding 12).
+        var fontNames: [String] = []
+        var fontIndexes: [BakedFont] = []
         for name in files.keys.sorted() {
             let bytes = files[name]!
             if let stem = Self.stem(of: name, extension: BakedAtlas.fileExtension) {
@@ -167,6 +179,13 @@ public final class SpriteAssets {
             } else if let stem = Self.stem(of: name, extension: BakedTileMap.fileExtension) {
                 do {
                     mapIndexes.append((stem, try BakedTileMap(baked: bytes)))
+                } catch {
+                    throw .index(name, error)
+                }
+            } else if let stem = Self.stem(of: name, extension: BakedFont.fileExtension) {
+                do {
+                    fontIndexes.append(try BakedFont(baked: bytes))
+                    fontNames.append(stem)
                 } catch {
                     throw .index(name, error)
                 }
@@ -212,6 +231,13 @@ public final class SpriteAssets {
                 }
             }
         }
+        for (name, font) in zip(fontNames, fontIndexes) {
+            let index = name + "." + BakedFont.fileExtension
+            let pixels = try image(font.image, for: index, filtering: font.filtering)
+            for glyph in font.glyphs {
+                try check(glyph.rect, in: pixels, index: index, region: "glyph \(glyph.scalar)")
+            }
+        }
         var loose: [(name: String, pixels: PixelBuffer)] = []
         for name in files.keys.sorted() {
             guard let stem = Self.stem(of: name, extension: "png"), decoded[name] == nil else { continue }
@@ -250,6 +276,25 @@ public final class SpriteAssets {
             }
             maps[name] = LoadedMap(map: map, textures: tiles)
         }
+        for (name, font) in zip(fontNames, fontIndexes) {
+            fonts[name] = Self.bitmapFont(font, texture: textures[font.image]!)
+        }
+    }
+
+    /// A baked font's glyphs, metrics and kerning, as `Label` draws them.
+    static func bitmapFont(_ font: BakedFont, texture: Texture) -> BitmapFont {
+        var glyphs: [Character: BitmapFont.Glyph] = [:]
+        for glyph in font.glyphs {
+            guard let scalar = Unicode.Scalar(glyph.scalar) else { continue }
+            glyphs[Character(scalar)] = BitmapFont.Glyph(region: glyph.rect, offset: glyph.offset, advance: glyph.advance)
+        }
+        var kerning: [BitmapFont.KerningPair: Float] = [:]
+        for pair in font.kernings {
+            guard let first = Unicode.Scalar(pair.first), let second = Unicode.Scalar(pair.second) else { continue }
+            kerning[BitmapFont.KerningPair(Character(first), Character(second))] = pair.amount
+        }
+        return BitmapFont(texture: texture, glyphs: glyphs, lineHeight: font.lineHeight, baseline: font.base,
+                          size: font.size, kerning: kerning)
     }
 
     /// The name without `.ext`, if it ends so.
@@ -306,12 +351,20 @@ public final class SpriteAssets {
         }
     }
 
-    /// The names of the loose images, the atlases and the tile maps.
+    /// A bitmap font, baked from a BMFont file.
+    public func font(named name: String) -> BitmapFont? {
+        fonts[name]
+    }
+
+    /// The names of the loose images, the atlases, the tile maps and the
+    /// fonts.
     public var imageNames: [String] { images.keys.sorted() }
 
     public var atlasNames: [String] { atlases.keys.sorted() }
 
     public var tileMapNames: [String] { maps.keys.sorted() }
+
+    public var fontNames: [String] { fonts.keys.sorted() }
 }
 
 public extension Texture {
@@ -340,5 +393,17 @@ public extension TextureAtlas {
             fatalError("The sprite atlas \(name) has several pages: use SpriteAssets.shared.atlas(named:)")
         }
         return pages[0]
+    }
+}
+
+public extension BitmapFont {
+
+    /// A bitmap font from the loaded sprites (`SpriteAssets.load()`), baked
+    /// from a BMFont file. A missing name stops the app with it.
+    static func named(_ name: String) -> BitmapFont {
+        guard let font = SpriteAssets.shared.font(named: name) else {
+            fatalError("No sprite font named \(name): were the sprites loaded?")
+        }
+        return font
     }
 }

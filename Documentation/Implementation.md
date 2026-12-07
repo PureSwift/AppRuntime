@@ -1122,6 +1122,16 @@ Each of these needs a decision, or is verified only as far as noted:
     - **`-Onone`** ran `ExampleMaps` as a slice without the workaround,
       at twice the size (4.36 MB against 2.03 MB) and without the
       optimizer's speed. Only that app was tried.
+12. **Swift 6.4.2's Embedded `-Osize` broke `SpriteAssets.add(_:)`** in
+    the sealed macOS slice of ExampleSprites (arm64, none-macho) once it
+    loaded fonts. With each font's index kept in a `(String,
+    BakedFont)` tuple, storing the font crashed hashing its name, a
+    string made of garbage (a bad pointer in `_StringObject`). Adding
+    prints made it go away, so it wasn't reduced. App.wasm under WasmKit,
+    host builds, and a program built at `-Osize` for
+    `arm64-apple-macos15` with the same modules and font were right.
+    Keeping the names and the fonts in two arrays fixed it, and the
+    slice passes in `LinkedSlice`. Not reported upstream yet.
 
 ### Physics2D benchmark
 
@@ -1971,8 +1981,9 @@ numbers come from swift-sprite's `physics2d-benchmark` (at `-O`, and with
    and `Examples/ExampleSprites`, run under WasmKit
    (`ExampleSpritesWasmTests`), in `LinkedSlice` and on Mesa
    (`test-gl-mesa.sh --product ExampleSprites`). `Physics2D`'s
-   benchmark is measured (§4, "Physics2D benchmark"). Next: BMFont
-   files.
+   benchmark is measured (§4, "Physics2D benchmark"). BMFont files
+   are baked with the sprites (`.spritefont`), and the example's
+   "PAUSED" is in one.
 32. Scenes (`Documentation/Contracts/Scenes.md`), approved as a design:
    swift-scene's `SceneGraph` in a guest, the same way. Upstream:
    `SceneCore` and `SceneGraph` building Embedded, the renderer moved to

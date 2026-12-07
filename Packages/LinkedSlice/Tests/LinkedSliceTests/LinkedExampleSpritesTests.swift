@@ -217,13 +217,17 @@ extension LinkedSliceTests {
         })
         #expect(dodged >= 2)
 
-        // Paused, the game still draws, and the score stands.
+        // Paused, the game still draws, the score stands, and "PAUSED" is
+        // drawn in the baked pixel font: its 80 by 28 page is uploaded.
         let paused = score()
         renderer.send(try #require(renderer.screen?.button("Pause")), .tap)
         fake_gl_reset()
         frames(seconds: 0.5)
         #expect(score() == paused)
-        #expect(drawn().contains { $0.hasPrefix("glDrawElements(") })
+        let pausedCalls = drawn()
+        #expect(pausedCalls.contains { $0.hasPrefix("glDrawElements(") })
+        #expect(pausedCalls.contains { $0.hasPrefix("glTexImage2D(") && $0.contains(", 80, 28, 0, ") },
+                "the pixel font's page")
 
         // A lost context: the game uploads its textures again. The wasm2c
         // shim learns of it from the generation.
