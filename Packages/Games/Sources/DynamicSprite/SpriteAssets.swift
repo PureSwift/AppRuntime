@@ -8,8 +8,10 @@ import _Concurrency
 #endif
 import BakedSprites
 import DynamicFiles
+import DynamicFonts
 import SpriteCore
 import SpriteGraph
+import SpriteScene
 
 /// The app's baked sprites: its textures, atlases, tile maps and bitmap
 /// fonts, by name.
@@ -35,13 +37,16 @@ import SpriteGraph
 ///   node of.
 /// - A BMFont `name.fnt` is a bitmap font, which ``font(named:)`` gives,
 ///   drawn with no host fonts.
+/// - A SpriteKit `name.sks` is a scene, which ``scene(named:)`` makes the
+///   nodes of; a tile-set archive's sets, which its scenes' tile maps name;
+///   or an action library, which ``actions(named:)`` gives.
 ///
 /// Textures go in `TextureStore.shared`, from which every `SpriteView`
 /// draws.
 public final class SpriteAssets {
 
     /// The assets `load()` reads, and `Texture.named` looks in.
-    nonisolated(unsafe) public static let shared = SpriteAssets()
+    public static let shared = SpriteAssets()
 
     /// Why the sprites didn't load.
     public enum Error: Swift.Error, Equatable, Sendable {
@@ -60,6 +65,11 @@ public final class SpriteAssets {
 
         /// An index puts a region outside its image.
         case regionOutside(index: String, region: String)
+
+        /// A baked `.sks` is damaged, or names an image, a scene or a tile
+        /// set that isn't there (`missingTexture`, `missingReference`,
+        /// `missingTileSet`).
+        case scene(String, SceneArchiveError)
     }
 
     /// A tile map's index, and its tiles' textures by ID.
@@ -81,6 +91,20 @@ public final class SpriteAssets {
     private var maps: [String: LoadedMap] = [:]
 
     private var fonts: [String: BitmapFont] = [:]
+
+    private var scenes: [String: SpriteKitSceneArchive] = [:]
+
+    /// Every tile set of the tile-set archives, by the set's name.
+    private var tileSets: [String: SpriteKitTileSetArchive] = [:]
+
+    private var actionLibraries: [String: SpriteKitActionArchive] = [:]
+
+    /// Host fonts scenes' labels named that no BMFont is named for.
+    private var hostFonts: [String: BitmapFont] = [:]
+
+    /// The scale host fonts for scenes' labels are drawn at: their glyphs are
+    /// rasterized at a label's size times this.
+    public var labelFontScale: Float = 2
 
     public init(store: TextureStore = .shared) {
         self.store = store
@@ -155,7 +179,8 @@ public final class SpriteAssets {
     }
 
     /// Adds baked files, by name: PNGs, `.spriteatlas`, `.spritemap` and
-    /// `.spritefont` indexes. Anything else is passed over.
+    /// `.spritefont` indexes, and `.spritescene`, `.spritetileset` and
+    /// `.spriteactions` files. Anything else is passed over.
     ///
     /// Everything is decoded and checked before any texture is made, so a
     /// failure adds nothing.
@@ -168,9 +193,35 @@ public final class SpriteAssets {
         // made of garbage (Implementation.md, finding 12).
         var fontNames: [String] = []
         var fontIndexes: [BakedFont] = []
+        var sceneNames: [String] = [], sceneArchives: [SpriteKitSceneArchive] = []
+        var tileSetFiles: [String] = [], tileSetArchives: [SpriteKitTileSetArchive] = []
+        var libraryNames: [String] = [], libraries: [SpriteKitActionArchive] = []
         for name in files.keys.sorted() {
             let bytes = files[name]!
-            if let stem = Self.stem(of: name, extension: BakedAtlas.fileExtension) {
+            if let stem = Self.stem(of: name, extension: BakedScene.sceneExtension) {
+                do {
+                    sceneArchives.append(try SpriteKitSceneArchive(baked: bytes))
+                    sceneNames.append(stem)
+                } catch {
+                    throw .scene(name, error)
+                }
+            } else if Self.stem(of: name, extension: BakedScene.tileSetExtension) != nil {
+                do {
+                    for set in try SpriteKitTileSetArchive.decode(baked: bytes) {
+                        tileSetArchives.append(set)
+                        tileSetFiles.append(name)
+                    }
+                } catch {
+                    throw .scene(name, error)
+                }
+            } else if let stem = Self.stem(of: name, extension: BakedScene.actionsExtension) {
+                do {
+                    libraries.append(try SpriteKitActionArchive(baked: bytes))
+                    libraryNames.append(stem)
+                } catch {
+                    throw .scene(name, error)
+                }
+            } else if let stem = Self.stem(of: name, extension: BakedAtlas.fileExtension) {
                 do {
                     atlasIndexes.append((stem, try BakedAtlas(baked: bytes)))
                 } catch {
@@ -248,6 +299,51 @@ public final class SpriteAssets {
             }
         }
 
+        // What scenes, tile sets and libraries use must be here, or loaded.
+        var regionNames: [String: Set<String>] = [:]
+        for (name, atlas) in atlasIndexes {
+            for page in atlas.pages { regionNames[name, default: []].formUnion(page.regions.map { $0.name }) }
+        }
+        for (name, pages) in atlases {
+            for page in pages { regionNames[name, default: []].formUnion(page.regions.keys) }
+        }
+        var imageNames = Set(images.keys)
+        for image in loose { imageNames.insert(image.name) }
+        func checkTexture(_ reference: SpriteKitSceneArchive.TextureReference, in file: String) throws(Error) {
+            if let atlas = reference.atlasName {
+                guard regionNames[atlas]?.contains(reference.imageName) == true else {
+                    throw .scene(file, .missingTexture(atlas + "/" + reference.imageName))
+                }
+            } else if !imageNames.contains(reference.imageName),
+                      !regionNames.values.contains(where: { $0.contains(reference.imageName) }) {
+                throw .scene(file, .missingTexture(reference.imageName))
+            }
+        }
+        func checkTextures(_ references: [SpriteKitSceneArchive.TextureReference], in file: String) throws(Error) {
+            for reference in references { try checkTexture(reference, in: file) }
+        }
+        let knownScenes = Set(scenes.keys).union(sceneNames)
+        var knownTileSets = Set(tileSets.keys)
+        for set in tileSetArchives { if let name = set.name { knownTileSets.insert(name) } }
+        for (name, archive) in zip(sceneNames, sceneArchives) {
+            let file = name + "." + BakedScene.sceneExtension
+            try checkTextures(archive.textureReferences, in: file)
+            for reference in archive.referenceNames
+            where !knownScenes.contains(BakedScene.sceneName(forReference: reference)) {
+                throw .scene(file, .missingReference(reference))
+            }
+            for set in archive.tileSetNames where !knownTileSets.contains(set) {
+                throw .scene(file, .missingTileSet(set))
+            }
+        }
+        for (file, set) in zip(tileSetFiles, tileSetArchives) {
+            try checkTextures(Self.textureReferences { _ = set.mapTextureReferences($0) }, in: file)
+        }
+        for (name, library) in zip(libraryNames, libraries) {
+            try checkTextures(Self.textureReferences { _ = library.mapTextureReferences($0) },
+                              in: name + "." + BakedScene.actionsExtension)
+        }
+
         // Nothing failed: make the textures.
         var textures: [String: Texture] = [:]
         for name in decoded.keys.sorted() {
@@ -279,6 +375,28 @@ public final class SpriteAssets {
         for (name, font) in zip(fontNames, fontIndexes) {
             fonts[name] = Self.bitmapFont(font, texture: textures[font.image]!)
         }
+        for (name, archive) in zip(sceneNames, sceneArchives) {
+            scenes[name] = archive
+        }
+        for set in tileSetArchives {
+            if let name = set.name { tileSets[name] = set }
+        }
+        for (name, library) in zip(libraryNames, libraries) {
+            actionLibraries[name] = library
+        }
+    }
+
+    /// The texture references a tile set or library holds, which `map`
+    /// passes through what it's given.
+    static func textureReferences(
+        _ map: ((SpriteKitSceneArchive.TextureReference) -> SpriteKitSceneArchive.TextureReference) -> Void
+    ) -> [SpriteKitSceneArchive.TextureReference] {
+        var references: [SpriteKitSceneArchive.TextureReference] = []
+        map { reference in
+            references.append(reference)
+            return reference
+        }
+        return references
     }
 
     /// A baked font's glyphs, metrics and kerning, as `Label` draws them.
@@ -356,6 +474,90 @@ public final class SpriteAssets {
         fonts[name]
     }
 
+    /// New nodes of a baked `.sks`: a `Scene`, if its root is one, which a
+    /// view can present, or else a node to add to one. `nil` if there's no
+    /// scene of that name.
+    ///
+    /// - Images are the loose images and atlas regions ``texture(named:)``
+    ///   finds, or the atlas region the scene names.
+    /// - A label's font is the BMFont of its name, or else the host's font of
+    ///   that name (the system's, if the host has none) at the largest size
+    ///   the scene uses it, drawn at ``labelFontScale``.
+    /// - Reference nodes and tile maps find the other baked scenes and tile
+    ///   sets; shaders are baked into the scene.
+    /// - A sound action plays `Sounds/<name>` in the app's bundle, through
+    ///   the scene's `audioOutput` (`HostSceneAudio`).
+    ///
+    /// In host builds it runs on the main actor, where nodes are.
+    public func scene(named name: String) throws -> Node? {
+        guard let archive = scenes[name] else { return nil }
+        let sizes = archive.labelFonts
+        return try onSceneActor {
+            try archive.makeNode(
+                textureResolver: { reference in self.sceneTexture(reference) },
+                fontResolver: { font in self.labelFont(named: font, size: sizes[font] ?? 32) },
+                tileSetResolver: { set in self.tileSets[set] },
+                referenceResolver: { reference in self.scenes[BakedScene.sceneName(forReference: reference)] },
+                soundResolver: { sound in Self.playSound(sound) })
+        }
+    }
+
+    /// The actions of a baked action library, by name, or `nil` if there's no
+    /// library of that name. Images and sounds are found as
+    /// ``scene(named:)`` finds them.
+    ///
+    /// In host builds it runs on the main actor, where actions are made.
+    public func actions(named name: String) throws -> [String: Action]? {
+        guard let library = actionLibraries[name] else { return nil }
+        return try onSceneActor {
+            var actions: [String: Action] = [:]
+            for action in library.actionNames {
+                actions[action] = try library.makeAction(
+                    named: action,
+                    textureResolver: { reference in self.sceneTexture(reference) },
+                    soundResolver: { sound in Self.playSound(sound) })
+            }
+            return actions
+        }
+    }
+
+    func sceneTexture(_ reference: SpriteKitSceneArchive.TextureReference) -> Texture? {
+        guard let atlas = reference.atlasName else { return texture(named: reference.imageName) }
+        for page in atlases[atlas] ?? [] {
+            if let texture = page[reference.imageName] { return texture }
+        }
+        return nil
+    }
+
+    func labelFont(named name: String, size: Float) -> BitmapFont? {
+        if let font = fonts[name] { return font }
+        let key = name + " \(size)"
+        if let font = hostFonts[key] { return font }
+        guard let face = Typeface.named(name, size: size, scale: labelFontScale)
+                ?? Typeface.system(size: size, scale: labelFontScale) else { return nil }
+        let font = BitmapFont.typeface(face, store: store)
+        hostFonts[key] = font
+        return font
+    }
+
+    /// Plays `Sounds/<name>` once beside the node that runs the action, then
+    /// takes the player away.
+    static func playSound(_ name: String) -> Action.Block {
+        { node in
+            let sound = AudioNode(fileNamed: "Sounds/" + name)
+            sound.autoplayLooped = false
+            sound.isPositional = false
+            node.addChild(sound)
+            sound.play()
+            sound.run(.repeatForever(.sequence([
+                .wait(for: .milliseconds(250)),
+                .run { node in
+                    if let sound = node as? AudioNode, sound.state == .stopped { sound.removeFromParent() }
+                },
+            ])))
+        }
+    }
+
     /// The names of the loose images, the atlases, the tile maps and the
     /// fonts.
     public var imageNames: [String] { images.keys.sorted() }
@@ -365,7 +567,18 @@ public final class SpriteAssets {
     public var tileMapNames: [String] { maps.keys.sorted() }
 
     public var fontNames: [String] { fonts.keys.sorted() }
+
+    /// The names of the baked scenes, the tile sets and the action libraries.
+    public var sceneNames: [String] { scenes.keys.sorted() }
+
+    public var tileSetNames: [String] { tileSets.keys.sorted() }
+
+    public var actionLibraryNames: [String] { actionLibraries.keys.sorted() }
 }
+
+/// A scene's resolvers look its assets up from the main actor in host builds:
+/// the app loads and uses them on the main thread, and a guest has one thread.
+extension SpriteAssets: @unchecked Sendable {}
 
 public extension Texture {
 
