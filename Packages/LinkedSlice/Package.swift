@@ -35,8 +35,8 @@ import PackageDescription
 ///   `ExampleGL`, which draws: the test host's GL is `CFakeGL`, which
 ///   writes down what it's asked, or
 ///   `ExampleSprites`, a game that draws into the same GL, reads its baked
-///   sprites from its bundle, and plays a sound through players the test
-///   keeps. Its package is `Packages/Games`.
+///   sprites from its bundle, and plays a sound through an audio platform
+///   the test keeps. Its package is `Packages/Games`.
 /// - `APPRUNTIME_LINKED_PACKAGE`: the package the product is in, from the
 ///   repository's root: `.` (the default), or `Packages/Games`.
 /// - `APPRUNTIME_LINKED_ENGINE`:
@@ -107,6 +107,8 @@ let package = Package(
                 .product(name: "RuntimeCamera", package: "AppRuntime"),
                 .product(name: "DynamicMedia", package: "AppRuntime"),
                 .product(name: "RuntimeMedia", package: "AppRuntime"),
+                .product(name: "DynamicAudio", package: "AppRuntime"),
+                .product(name: "RuntimeAudio", package: "AppRuntime"),
                 .product(name: "DynamicMapKit", package: "AppRuntime"),
                 .product(name: "RuntimeMaps", package: "AppRuntime"),
                 .product(name: "DynamicDrawing", package: "AppRuntime"),
