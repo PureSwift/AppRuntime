@@ -75,8 +75,25 @@ swift test --package-path Packages/RuntimeWasm --filter exampleSpritesInWasmMode
 ```
 
 `Packages/LinkedSlice` links the game into a host, as its sealed macOS
-slice (`guest.py slice --package Packages/Games --product ExampleSprites
---target macos`) or its App.wasm through wasm2c:
+slice or its App.wasm through wasm2c.
+
+Xcode's toolchain has no Embedded Swift standard library for macOS, so
+the macOS slice needs the swift.org toolchain (6.4.2, from swift.org's
+macOS installer), selected for `guest.py` with `TOOLCHAINS`:
+
+```bash
+export TOOLCHAINS=$(plutil -extract CFBundleIdentifier raw ~/Library/Developer/Toolchains/swift-latest.xctoolchain/Info.plist)
+```
+
+```bash
+python3 Scripts/guest.py slice --package Packages/Games --product ExampleSprites --target macos
+```
+
+```bash
+APPRUNTIME_LINKED_PRODUCT=ExampleSprites APPRUNTIME_LINKED_PACKAGE=Packages/Games swift test --package-path Packages/LinkedSlice
+```
+
+Through wasm2c instead:
 
 ```bash
 python3 Scripts/wasm2c-shim.py build --wasm Packages/Games/.build/guest/ExampleSprites/wasm32/App.wasm --output Packages/Games/.build/guest/ExampleSprites/wasm2c
