@@ -913,11 +913,11 @@ and `Scripts/build-bundle.sh`.
 |---|---|---|
 | `wasm32` | `wasm32-unknown-wasip1` | WASI reactor (`-mexec-model=reactor`), debug info stripped, `rt.contracts` added |
 | `ios-armv7` | `armv7-apple-none-macho`, stamped iOS 6.0 | Swift-iOS6 setup: `-marm -ffixed-r9`, soft-float helpers from libSystem, `memset_s` / `__cxa_pure_virtual` sealed in |
-| `ios-arm64` | `arm64-apple-none-macho`, stamped iOS 13.0 | |
-| `ios-simulator` | arm64 none-macho + `x86_64-apple-macos26`, stamped iOS Simulator 13.0 | fat archive; x86_64 objects restamped before sealing (finding 1) |
-| `macos` | arm64 none-macho (11.0) + `x86_64-apple-macos14` stamped 10.15 | fat archive |
-| `tvos-arm64`, `visionos-arm64` | `arm64-apple-none-macho`, stamped tvOS 13 / visionOS 1 | |
-| `watchos-arm64` | `arm64-apple-none-macho`, stamped watchOS 6 | arm64 watches only |
+| `ios-arm64` | `arm64-apple-none-macho`, stamped iOS 13.0 | `-ffixed-x18` (finding 13) |
+| `ios-simulator` | arm64 none-macho + `x86_64-apple-macos26`, stamped iOS Simulator 13.0 | fat archive; arm64 `-ffixed-x18`; x86_64 objects restamped before sealing (finding 1) |
+| `macos` | arm64 none-macho (11.0) + `x86_64-apple-macos14` stamped 10.15 | fat archive; arm64 `-ffixed-x18` |
+| `tvos-arm64`, `visionos-arm64` | `arm64-apple-none-macho`, stamped tvOS 13 / visionOS 1 | `-ffixed-x18` |
+| `watchos-arm64` | `arm64-apple-none-macho`, stamped watchOS 6 | arm64 watches only; `-ffixed-x18` |
 | `linux-arm64`, `android-arm64-v8a` | `aarch64-none-none-elf`; `aarch64-unknown-linux-gnu` for concurrency | see finding 7 |
 | `linux-armv7` | `armv7-none-none-eabi`, `-mfloat-abi=hard` | armhf |
 | `android-armeabi-v7a` | `armv7-none-none-eabi`, `-mfloat-abi=softfp` | |
@@ -1132,6 +1132,20 @@ Each of these needs a decision, or is verified only as far as noted:
     `arm64-apple-macos15` with the same modules and font were right.
     Keeping the names and the fonts in two arrays fixed it, and the
     slice passes in `LinkedSlice`. Not reported upstream yet.
+13. **The arm64 Apple slices used x18**, Apple's platform register, which
+    the kernel may zero whenever the thread is switched out. They're
+    compiled for `arm64-apple-none-macho`, which treats it as any other
+    register: the macOS slice of ExampleSprites used it in 791
+    instructions. On DarwinAppRuntime the game crashed after a minute or
+    so of play, in `b2OverlapSensors`, storing through a pointer kept in
+    x18 that had become null between two instructions. Tests that run a
+    second or two of frames, in `LinkedSlice` too, never lost it.
+    `guest.py` now passes `-ffixed-x18` to clang and swiftc for these
+    slices, as `-ffixed-r9` for iOS 6. The game then ran for minutes. Two
+    functions in the toolchain's prebuilt `libswiftUnicodeDataTables.a`
+    still use it (`_swift_stdlib_getMphIdx`, `_swift_stdlib_getScalarName`):
+    short, with no calls, so only preemption inside them can lose it.
+    Finding 12 isn't this: with x18 reserved, the tuples still crashed.
 
 ### Physics2D benchmark
 
