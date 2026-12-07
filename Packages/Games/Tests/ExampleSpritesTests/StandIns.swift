@@ -53,6 +53,8 @@ final class CountedSound: HostSceneAudio.Sound {
 
     var volume: Float = 1
 
+    var pan: Float = 0
+
     var rate: Float = 1
 
     var numberOfLoops = 0
