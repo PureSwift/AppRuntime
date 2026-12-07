@@ -31,6 +31,14 @@ let package = Package(
                 .product(name: "WasmKitWASI", package: "WasmKit"),
             ]
         ),
+        // Times swift-sprite's Physics2D benchmark module under WasmKit.
+        .executableTarget(
+            name: "wasm-benchmark",
+            dependencies: [
+                .product(name: "WasmKit", package: "WasmKit"),
+                .product(name: "WasmKitWASI", package: "WasmKit"),
+            ]
+        ),
         .testTarget(
             name: "RuntimeWasmTests",
             dependencies: [
