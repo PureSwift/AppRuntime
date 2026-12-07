@@ -40,6 +40,7 @@ import SpriteGraph
             "hero.page0.png", "hero.spriteatlas",
             "level.sheet0.png", "level.spritemap",
             "ships.page0.png", "ships.spriteatlas",
+            "tiny.font.png", "tiny.spritefont",
         ])
         // Loose PNGs are copied as they are.
         #expect(files["coin.png"] == (try [UInt8](Data(contentsOf: Self.sprites().appending(path: "coin.png")))))
@@ -81,8 +82,9 @@ import SpriteGraph
         #expect(assets.imageNames == ["coin"])
         #expect(assets.atlasNames == ["glyphs", "hero", "ships"])
         #expect(assets.tileMapNames == ["level"])
+        #expect(assets.fontNames == ["tiny"])
         // A texture for each PNG.
-        #expect(store.count == 5)
+        #expect(store.count == 6)
 
         let coin = try #require(assets.texture(named: "coin"))
         let coinPixels = try PNGImage.decode(#require(files["coin.png"]))
@@ -134,6 +136,38 @@ import SpriteGraph
         #expect(assets.tileMap(named: "missing") == nil)
     }
 
+    /// The baked font draws as swift-sprite's BMFont reader makes it of the
+    /// source: the same metrics, and each glyph's pixels.
+    @Test func fontsMatchTheSource() async throws {
+        let direct = try BMFont.decode(at: Self.sprites().appending(path: "tiny.fnt"))
+        let expected = direct.makeBitmapFont(texture: Texture(id: TextureID(rawValue: 99), textureSize: direct.image.size))
+
+        let store = TextureStore()
+        let assets = SpriteAssets(store: store)
+        let files = try await Self.baked()
+        try assets.add(files)
+        let font = try #require(assets.font(named: "tiny"))
+        let image = try PNGImage.decode(#require(files["tiny.font.png"]))
+        #expect(font.lineHeight == 10 && font.baseline == 8 && font.size == 8)
+        #expect(font.lineHeight == expected.lineHeight && font.baseline == expected.baseline)
+        #expect(font.size == expected.size && font.descent == expected.descent)
+        #expect(font.kerning == expected.kerning && font.kerning("A", "B") == -1)
+        #expect(Set(font.glyphs.keys) == ["A", "B", " "])
+
+        // Pixel art: nearest filtering, as the source asks with smooth=0.
+        let entry = try #require(store.entries[font.texture.id])
+        #expect(entry.filtering == .nearest)
+        #expect(entry.pixels == SpriteShaderSource.shaderPixels(image))
+        for (character, glyph) in font.glyphs {
+            let want = try #require(expected.glyphs[character])
+            #expect(glyph.offset == want.offset && glyph.advance == want.advance)
+            #expect(glyph.region.size == want.region.size)
+            guard glyph.region.size.x > 0 else { continue }
+            #expect(Self.crop(image, glyph.region) == Self.crop(direct.image, want.region))
+        }
+        #expect(assets.font(named: "missing") == nil)
+    }
+
     @Test func aFailureAddsNothing() async throws {
         var files = try await Self.baked()
         files["glyphs.page0.png"] = nil
@@ -165,6 +199,21 @@ import SpriteGraph
         #expect(throws: SpriteAssets.Error.regionOutside(index: "hero.spriteatlas", region: outside.pages[0].regions[0].name)) {
             try assets.add(moved)
         }
+
+        var font = try BakedFont(baked: files["tiny.spritefont"]!)
+        font.glyphs[1].rect.origin.y = 100
+        var low = files
+        low["tiny.spritefont"] = font.encoded()
+        #expect(throws: SpriteAssets.Error.regionOutside(index: "tiny.spritefont", region: "glyph \(font.glyphs[1].scalar)")) {
+            try assets.add(low)
+        }
+
+        var lost = files
+        lost["tiny.font.png"] = nil
+        #expect(throws: SpriteAssets.Error.missingImage(index: "tiny.spritefont", image: "tiny.font.png")) {
+            try assets.add(lost)
+        }
+        #expect(assets.fontNames.isEmpty)
     }
 
     @Test func namesLoseOnlyTheirExtension() {
