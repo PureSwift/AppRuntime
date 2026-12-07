@@ -89,8 +89,11 @@ LIBC_HEADERS = ("alloca.h", "assert.h", "math.h", "pthread.h", "setjmp.h", "sign
 # How a Linux slice is compiled, beyond WASM_RT_DEFINES:
 # - wasm-rt takes its memory from malloc, not mmap, which isn't in the set;
 # - no assertions, which would call the libc's own failure function;
-# - no thread-local storage: the guest has one thread (the header says more).
-FREESTANDING_DEFINES = ["-DWASM_RT_USE_MMAP=0", "-DNDEBUG", "-D_Thread_local="]
+# - no thread-local storage: the guest has one thread (the header says more);
+# - no C11 threads.h: WABT 1.0.36's wasm-rt.h takes its mutex from it
+#   unless the C library says it has none, and the header's pthread_mutex_t
+#   stands in.
+FREESTANDING_DEFINES = ["-DWASM_RT_USE_MMAP=0", "-DNDEBUG", "-D_Thread_local=", "-D__STDC_NO_THREADS__"]
 
 # wasm-rt without signal handlers: explicit bounds checks, mmap-backed
 # memory (it never moves on 64-bit hosts), and stack depth counting.
@@ -947,12 +950,18 @@ def build_slice(wasm, output, target_id, name="app", defines=()):
         path = headers / header
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f'#include "{FREESTANDING}.h"\n')
+    # WABT's own headers alone: where they're in /usr/include, as Debian's
+    # package has them, that directory would bring the system libc's in.
+    wabt_headers = directory / "wabt"
+    wabt_headers.mkdir()
+    for header in Path(include).glob("wasm-rt*.h"):
+        shutil.copy(header, wabt_headers / header.name)
     try:
         toolchain = guest.Toolchain(ROOT)
         flags = ["-target", config["triple"], "-O2", "-fPIC", "-fvisibility=hidden", "-fno-stack-protector",
                  "-ffreestanding", "-w", *config.get("cflags", ()), *WASM_RT_DEFINES, *FREESTANDING_DEFINES,
                  *[f"-D{define}" for define in defines],
-                 "-I", headers, "-I", SUPPORT, "-I", directory, "-I", runtime, "-I", include, "-I", RT_H.parent]
+                 "-I", headers, "-I", SUPPORT, "-I", directory, "-I", runtime, "-I", wabt_headers, "-I", RT_H.parent]
         if config.get("cpu"):
             flags.append(f"-march={config['cpu']}")
         sources = [directory / f"{name}.c", directory / "rt_wasm2c.c",
