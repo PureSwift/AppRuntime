@@ -2001,7 +2001,12 @@ numbers come from swift-sprite's `physics2d-benchmark` (at `-O`, and with
    `SpriteScene` holds what `SpriteFormats` reads of them and builds
    Embedded, with a binary form (swift-sprite #76, #77, #78), so
    `SpriteAssets.scene(named:)` builds their nodes in the guest; the
-   example's sparks are `sparks.sks`.
+   example's sparks are `sparks.sks`. The example plays on two hosts:
+   DarwinAppRuntime on macOS, where it draws, a drag and the arrow keys
+   move the ship, and it played for minutes, after an audio fix there and
+   finding 13 here; and LinuxAppRuntime, headless on Mesa, for five
+   minutes, with no host changes. Not yet: the iOS Simulator, Android,
+   the browser, and listening to its sound.
 32. Scenes (`Documentation/Contracts/Scenes.md`), approved as a design:
    swift-scene's `SceneGraph` in a guest, the same way. Upstream:
    `SceneCore` and `SceneGraph` building Embedded, the renderer moved to
