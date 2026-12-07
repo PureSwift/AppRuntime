@@ -101,6 +101,12 @@ ARMV7_SOFTFP = ["-mfloat-abi=softfp", "-mfpu=vfpv3-d16"]  # Android armeabi-v7a
 # the allowed symbols), and stamped 10.15. arm64_32 (watchOS 6 hardware) has no Embedded
 # stdlib at all, so those watches use App.wasm.
 APPLE_ARM64 = "arm64-apple-none-macho"
+# x18 is Apple's platform register: the kernel may zero it whenever the
+# thread is switched out. The bare-metal triple uses it like any other, so a
+# slice's code read a pointer it had kept there as null, now and then
+# (Implementation.md, finding 13); -ffixed-x18 reserves it, as Apple's OS
+# triples do.
+APPLE_ARM64_FLAGS = ["-ffixed-x18"]
 
 # Slices link the Embedded concurrency runtime, with DynamicRuntime's guest
 # executor (§5.4) supplying its executor hooks. Native slices also seal in
@@ -153,23 +159,23 @@ TARGETS = {
         dict(triple="armv7-apple-none-macho", arch="armv7", platform="ios", minimum="6.0",
              cflags=["-marm", "-ffixed-r9"], support=["ios6-compat.c"])]),
     "ios-arm64": dict(kind="macho", about="iOS 13", slices=[
-        dict(triple=APPLE_ARM64, arch="arm64", platform="ios", minimum="13.0")]),
+        dict(triple=APPLE_ARM64, arch="arm64", cflags=APPLE_ARM64_FLAGS, platform="ios", minimum="13.0")]),
     # The simulator rejects objects stamped for devices, so it has its own
     # slice: the same code, stamped PLATFORM_IOSSIMULATOR (7).
     # x86_64 has no simulator stdlib: its macOS objects are restamped first.
     "ios-simulator": dict(kind="macho", about="iOS Simulator 13, arm64 + x86_64 in one archive", slices=[
-        dict(triple=APPLE_ARM64, arch="arm64", platform="ios-simulator", minimum="13.0"),
+        dict(triple=APPLE_ARM64, arch="arm64", cflags=APPLE_ARM64_FLAGS, platform="ios-simulator", minimum="13.0"),
         dict(triple="x86_64-apple-macos26", arch="x86_64", platform="ios-simulator", minimum="13.0",
              restamp=True)]),
     "macos": dict(kind="macho", about="macOS 10.15, arm64 + x86_64 in one archive", slices=[
-        dict(triple=APPLE_ARM64, arch="arm64", platform="macos", minimum="11.0"),
+        dict(triple=APPLE_ARM64, arch="arm64", cflags=APPLE_ARM64_FLAGS, platform="macos", minimum="11.0"),
         dict(triple="x86_64-apple-macos26", arch="x86_64", platform="macos", minimum="10.15")]),
     "tvos-arm64": dict(kind="macho", about="tvOS 13", slices=[
-        dict(triple=APPLE_ARM64, arch="arm64", platform="tvos", minimum="13.0")]),
+        dict(triple=APPLE_ARM64, arch="arm64", cflags=APPLE_ARM64_FLAGS, platform="tvos", minimum="13.0")]),
     "watchos-arm64": dict(kind="macho", about="watchOS 6 on arm64 hardware (arm64_32 watches use App.wasm)", slices=[
-        dict(triple=APPLE_ARM64, arch="arm64", platform="watchos", minimum="6.0")]),
+        dict(triple=APPLE_ARM64, arch="arm64", cflags=APPLE_ARM64_FLAGS, platform="watchos", minimum="6.0")]),
     "visionos-arm64": dict(kind="macho", about="visionOS 1", slices=[
-        dict(triple=APPLE_ARM64, arch="arm64", platform="xros", minimum="1.0")]),
+        dict(triple=APPLE_ARM64, arch="arm64", cflags=APPLE_ARM64_FLAGS, platform="xros", minimum="1.0")]),
     # shared: the slice is libapp.so, for a runner to load, and not libapp.a.
     "linux-arm64": dict(kind="elf", triple="aarch64-none-none-elf", concurrency=AARCH64_LINUX,
                         support=["math.c"], shared=True, about="Linux arm64, libc-agnostic"),
