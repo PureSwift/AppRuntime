@@ -74,6 +74,25 @@ skipped without it.
 swift test --package-path Packages/RuntimeWasm --filter exampleSpritesInWasmMode
 ```
 
+`Packages/LinkedSlice` links the game into a host, as its sealed macOS
+slice (`guest.py slice --package Packages/Games --product ExampleSprites
+--target macos`) or its App.wasm through wasm2c:
+
+```bash
+python3 Scripts/wasm2c-shim.py build --wasm Packages/Games/.build/guest/ExampleSprites/wasm32/App.wasm --output Packages/Games/.build/guest/ExampleSprites/wasm2c
+```
+
+```bash
+APPRUNTIME_LINKED_PRODUCT=ExampleSprites APPRUNTIME_LINKED_PACKAGE=Packages/Games APPRUNTIME_LINKED_ENGINE=wasm2c swift test --package-path Packages/LinkedSlice
+```
+
+On Mesa's software renderer, in Docker, from the Linux slice and through
+wasm2c, with the pixels checked:
+
+```bash
+GL_MESA_IMAGE=linuxappruntime-dev:latest GL_MESA_TOOLS_IMAGE=linuxappruntime-dev:latest Scripts/test-gl-mesa.sh --product ExampleSprites
+```
+
 ## Embedded Swift
 
 - swift-sprite's classes are `@export(interface)` (swift-sprite #73).
