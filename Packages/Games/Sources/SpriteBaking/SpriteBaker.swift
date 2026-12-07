@@ -20,11 +20,13 @@ import SpriteFormats
 /// | `name.atlas` (libGDX text) | `name.spriteatlas`, `name.page0.png`… |
 /// | `name.json` (Aseprite) | `name.spriteatlas`, `name.page0.png` |
 /// | `name.tmx` (Tiled) | `name.spritemap`, `name.sheet0.png`… |
+/// | `name.fnt` (BMFont: text, XML or binary) | `name.spritefont`, `name.font.png` |
 /// | `name.png` | `name.png`, as it is |
 ///
 /// Atlas regions come out untrimmed and upright: what `DecodedAtlas`
-/// repacks is what's baked. A PNG one of the sources draws from, such as an
-/// Aseprite sheet's image, is baked with it and not copied. Other files, and
+/// repacks is what's baked. A font's pages become one image. A PNG one of the
+/// sources draws from, such as an Aseprite sheet's image or a font's page, is
+/// baked with it and not copied. Other files, and
 /// folders other than atlases, are left out, though a source may read them.
 public enum SpriteBaker {
 
@@ -77,6 +79,12 @@ public enum SpriteBaker {
                     drawnFrom.insert(resource.lastPathComponent)
                 }
                 try bakeMap(map, named: stem, into: add)
+            case ("fnt", false):
+                let font = try BMFont.decode(at: url)
+                for page in font.document.pages where !page.contains("/") {
+                    drawnFrom.insert(page)
+                }
+                try bakeFont(font, named: stem, into: add)
             case ("png", false):
                 loose.append(name)
             default:
@@ -124,6 +132,27 @@ public enum SpriteBaker {
             pages.append(BakedAtlas.Page(image: image, filtering: filtering, regions: regions))
         }
         try add("\(name).\(BakedAtlas.fileExtension)", BakedAtlas(pages: pages).encoded())
+    }
+
+    private static func bakeFont(_ font: DecodedBMFont, named name: String,
+                                 into add: (String, [UInt8]) throws -> Void) throws {
+        let image = "\(name).font.png"
+        try add(image, CompressedPNG.encode(font.image))
+        let document = font.document
+        let glyphs = document.glyphs.compactMap { glyph -> BakedFont.Glyph? in
+            guard let rect = font.regions[glyph.id] else { return nil }
+            return BakedFont.Glyph(scalar: glyph.id, rect: rect,
+                                   offset: Vector2(Float(glyph.xOffset), Float(glyph.yOffset)),
+                                   advance: Float(glyph.xAdvance))
+        }
+        let kernings = document.kernings.map {
+            BakedFont.Kerning(first: $0.first, second: $0.second, amount: Float($0.amount))
+        }
+        let size = abs(document.size)
+        let baked = BakedFont(image: image, filtering: font.filtering, lineHeight: Float(document.lineHeight),
+                              base: Float(document.base), size: Float(size > 0 ? size : document.lineHeight),
+                              glyphs: glyphs, kernings: kernings)
+        try add("\(name).\(BakedFont.fileExtension)", baked.encoded())
     }
 
     private static func bakeMap(_ map: TiledMap, named name: String,
