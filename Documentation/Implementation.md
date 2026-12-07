@@ -1123,6 +1123,49 @@ Each of these needs a decision, or is verified only as far as noted:
       at twice the size (4.36 MB against 2.03 MB) and without the
       optimizer's speed. Only that app was tried.
 
+### Physics2D benchmark
+
+Box2D's own benchmark scenes, the seven it publishes results for, stepped
+by `Physics2D` (swift-sprite's Box2D 3.2 port) natively and as a guest
+module, against Box2D's C library. Each run is Box2D's benchmark app's,
+with one worker: the scene's capacity, continuous collision, one untimed
+step, then steps 1..<n of 1/60 s with 4 substeps. Every engine ends every
+scene in the same state as Box2D (a hash of each body's position and
+rotation bits, in body order), so the port is bit-exact in wasm too.
+
+On an Apple M4, macOS 27, Swift 6.4.2, 2026-12-07; ms, the minimum of 4
+runs (WasmKit: 1):
+
+| Scene | Steps | Box2D C | Physics2D `-O` | Physics2D `-Osize` | wasm2c | WasmKit |
+|---|---:|---:|---:|---:|---:|---:|
+| joint_grid | 500 | 1195 | 1251 | 1613 | 2800 | 16848 |
+| large_pyramid | 500 | 540 | 1138 | 1241 | 2905 | 15276 |
+| many_pyramids | 200 | 777 | 1686 | 1976 | 4599 | 23702 |
+| rain | 1000 | 3540 | 4669 | 5146 | 9102 | 69797 |
+| smash | 300 | 530 | 851 | 952 | 1725 | 8823 |
+| spinner | 500 | 1813 | 3614 | 4097 | 7201 | 34165 |
+| tumbler | 750 | 569 | 1004 | 1048 | 2214 | 11039 |
+
+- **Native.** `Physics2D` takes 1.05 to 2.2 times as long as Box2D at
+  `-O`, and 1.1 to 2.5 times at the guests' `-Osize`.
+- **wasm2c** takes 1.7 to 2.3 times as long as the native `-Osize` build.
+  It's built as `wasm2c-shim.py` builds a guest: explicit bounds checks,
+  no guard pages, clang `-O2`. The module has no `simd128`, as guests
+  don't, so `SIMD4<Float>` is scalar code.
+- **WasmKit**, an interpreter, takes 4.7 to 7.7 times as long as wasm2c,
+  8 to 14 times the native `-Osize` build. A step of `rain` (up to 1,000
+  ragdolls) averages 70 ms there, past a 60 Hz frame's 16.7 ms, against
+  9 ms under wasm2c.
+
+The module is swift-sprite's `Scripts/build-benchmark-wasm.sh`: the
+scenes as a WASI reactor built as `guest.py` builds a guest (Embedded,
+`-Osize`, `wasm32-unknown-wasip1`), with `bench_*` exports. Its native
+numbers come from swift-sprite's `physics2d-benchmark` (at `-O`, and with
+`-Xswiftc -Osize`), and these runners time the module:
+
+    cd Packages/RuntimeWasm && swift run -c release wasm-benchmark <Physics2DBenchmark.wasm> [--repeats 1]
+    Scripts/wasm2c-benchmark.sh <Physics2DBenchmark.wasm> --repeats 4
+
 ## 5. Tests
 
 - `RuntimeABITests`: signatures, slots, keys, metadata encoding.
@@ -1927,8 +1970,9 @@ Each of these needs a decision, or is verified only as far as noted:
    `sprite-bake`, which `guest.py bundle` runs on a `Sprites` folder,
    and `Examples/ExampleSprites`, run under WasmKit
    (`ExampleSpritesWasmTests`), in `LinkedSlice` and on Mesa
-   (`test-gl-mesa.sh --product ExampleSprites`). Next: `Physics2D`'s
-   benchmark, and BMFont files.
+   (`test-gl-mesa.sh --product ExampleSprites`). `Physics2D`'s
+   benchmark is measured (§4, "Physics2D benchmark"). Next: BMFont
+   files.
 32. Scenes (`Documentation/Contracts/Scenes.md`), approved as a design:
    swift-scene's `SceneGraph` in a guest, the same way. Upstream:
    `SceneCore` and `SceneGraph` building Embedded, the renderer moved to
