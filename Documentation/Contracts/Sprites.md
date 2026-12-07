@@ -357,8 +357,12 @@ stays only in its tests.
 **Where it stands.** The port steps worlds the same as Box2D 3.2, bit
 for bit, in its tests against the C library, which is now only in
 swift-sprite's tests. Box2D's 8-wide AVX2 solver isn't ported; the
-4-wide one runs on every target. The benchmark, natively and under
-WasmKit and wasm2c, is still to be run.
+4-wide one runs on every target. Box2D's seven benchmark scenes end in
+the same state as Box2D natively, under wasm2c and under WasmKit
+(`Implementation.md` §4, "Physics2D benchmark"). Natively, Physics2D takes
+1.05 to 2.2 times as long as Box2D. A guest's `-Osize` adds 4 to 35%.
+wasm2c then takes about twice as long again, and WasmKit 8 to 14 times as
+long as native.
 
 ## Not in this design
 
