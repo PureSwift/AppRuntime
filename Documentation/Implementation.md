@@ -1922,12 +1922,13 @@ Each of these needs a decision, or is verified only as far as noted:
    `@export(interface)` so an Embedded app can make and subclass nodes
    (swift-sprite #73). Here: `Packages/Games` with `DynamicSprite`
    (`SpriteView`, `SpriteInput`, the GLES 2 backend, `SpriteAssets`,
-   `BitmapFont.typeface`, `HostSceneAudio` over `AudioPlayer`),
+   `BitmapFont.typeface`, `HostSceneAudio` over `Audio`'s `AudioEngine`,
+   with pan),
    `sprite-bake`, which `guest.py bundle` runs on a `Sprites` folder,
    and `Examples/ExampleSprites`, run under WasmKit
    (`ExampleSpritesWasmTests`), in `LinkedSlice` and on Mesa
-   (`test-gl-mesa.sh --product ExampleSprites`). Next: sound through
-   `Audio` once it's built, `Physics2D`'s benchmark, and BMFont files.
+   (`test-gl-mesa.sh --product ExampleSprites`). Next: `Physics2D`'s
+   benchmark, and BMFont files.
 32. Scenes (`Documentation/Contracts/Scenes.md`), approved as a design:
    swift-scene's `SceneGraph` in a guest, the same way. Upstream:
    `SceneCore` and `SceneGraph` building Embedded, the renderer moved to
