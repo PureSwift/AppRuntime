@@ -300,15 +300,23 @@ public final class SpriteAssets {
         }
 
         // What scenes, tile sets and libraries use must be here, or loaded.
+        // Indexes and keys, not tuples: a loop over (String, …) pairs here
+        // read a name made of garbage in the sealed macOS slice built by
+        // Swift 6.4.2's Embedded -Osize (Implementation.md, finding 12).
         var regionNames: [String: Set<String>] = [:]
-        for (name, atlas) in atlasIndexes {
-            for page in atlas.pages { regionNames[name, default: []].formUnion(page.regions.map { $0.name }) }
+        for index in atlasIndexes.indices {
+            let name = atlasIndexes[index].name
+            for page in atlasIndexes[index].atlas.pages {
+                for region in page.regions { regionNames[name, default: []].insert(region.name) }
+            }
         }
-        for (name, pages) in atlases {
-            for page in pages { regionNames[name, default: []].formUnion(page.regions.keys) }
+        for name in atlases.keys {
+            for page in atlases[name]! {
+                for region in page.regions.keys { regionNames[name, default: []].insert(region) }
+            }
         }
         var imageNames = Set(images.keys)
-        for image in loose { imageNames.insert(image.name) }
+        for index in loose.indices { imageNames.insert(loose[index].name) }
         func checkTexture(_ reference: SpriteKitSceneArchive.TextureReference, in file: String) throws(Error) {
             if let atlas = reference.atlasName {
                 guard regionNames[atlas]?.contains(reference.imageName) == true else {
@@ -325,8 +333,9 @@ public final class SpriteAssets {
         let knownScenes = Set(scenes.keys).union(sceneNames)
         var knownTileSets = Set(tileSets.keys)
         for set in tileSetArchives { if let name = set.name { knownTileSets.insert(name) } }
-        for (name, archive) in zip(sceneNames, sceneArchives) {
-            let file = name + "." + BakedScene.sceneExtension
+        for index in sceneNames.indices {
+            let archive = sceneArchives[index]
+            let file = sceneNames[index] + "." + BakedScene.sceneExtension
             try checkTextures(archive.textureReferences, in: file)
             for reference in archive.referenceNames
             where !knownScenes.contains(BakedScene.sceneName(forReference: reference)) {
@@ -336,12 +345,14 @@ public final class SpriteAssets {
                 throw .scene(file, .missingTileSet(set))
             }
         }
-        for (file, set) in zip(tileSetFiles, tileSetArchives) {
-            try checkTextures(Self.textureReferences { _ = set.mapTextureReferences($0) }, in: file)
+        for index in tileSetFiles.indices {
+            let set = tileSetArchives[index]
+            try checkTextures(Self.textureReferences { _ = set.mapTextureReferences($0) }, in: tileSetFiles[index])
         }
-        for (name, library) in zip(libraryNames, libraries) {
+        for index in libraryNames.indices {
+            let library = libraries[index]
             try checkTextures(Self.textureReferences { _ = library.mapTextureReferences($0) },
-                              in: name + "." + BakedScene.actionsExtension)
+                              in: libraryNames[index] + "." + BakedScene.actionsExtension)
         }
 
         // Nothing failed: make the textures.
@@ -375,14 +386,14 @@ public final class SpriteAssets {
         for (name, font) in zip(fontNames, fontIndexes) {
             fonts[name] = Self.bitmapFont(font, texture: textures[font.image]!)
         }
-        for (name, archive) in zip(sceneNames, sceneArchives) {
-            scenes[name] = archive
+        for index in sceneNames.indices {
+            scenes[sceneNames[index]] = sceneArchives[index]
         }
         for set in tileSetArchives {
             if let name = set.name { tileSets[name] = set }
         }
-        for (name, library) in zip(libraryNames, libraries) {
-            actionLibraries[name] = library
+        for index in libraryNames.indices {
+            actionLibraries[libraryNames[index]] = libraries[index]
         }
     }
 
