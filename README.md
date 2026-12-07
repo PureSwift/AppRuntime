@@ -39,6 +39,8 @@ don't depend on WasmKit.
 | `DynamicFiles` | The app's files and its bundle's: the `Files` contract and the guest's `FileManager`. `RuntimeHost` has `HostFiles`, the host side over POSIX calls | yes |
 | `DynamicMedia` | Media players: a song, a podcast or a video the host decodes and shows. The `MediaPlayback` contract, the guest's `MediaPlayer`, `VideoPlayer` and `AudioPlayer`, what's playing for the lock screen, and playing on in the background | yes |
 | `RuntimeMedia` | `HostMediaPlayback`: the media contract over a host's own players | host |
+| `DynamicAudio` | Sound for games: effects and music the host decodes and mixes, placed and pitched, and generated PCM through a queue. The `AudioOutput` contract, the guest's `AudioEngine` and `PCMStream` | yes |
+| `RuntimeAudio` | `HostAudioOutput`: the audio contract over a host's own mixer and decoders | host |
 | `DynamicContacts` | The people in the user's address book, as the system keeps them: the Contacts framework's place. The `Contacts` contract and the guest's `ContactStore` and `Contact` | yes |
 | `RuntimeContacts` | `HostContacts`: the contacts contract over a host's own address book, and one in memory for tests | host |
 | `DynamicPhotos` | The photos and videos the system keeps for the user: PhotoKit's place. The `Photos` contract, the guest's `PhotoLibrary`, `PhotoAsset` and `PhotoFetchResult`, and the `PhotoView` that shows one | yes |
