@@ -85,6 +85,11 @@ let package = Package(
         .library(name: "DynamicMedia", targets: ["DynamicMedia"]),
         // Host only: the media contract over a host's own players.
         .library(name: "RuntimeMedia", targets: ["RuntimeMedia"]),
+        // Shared: sound effects, music and generated audio, mixed by the
+        // host, for games.
+        .library(name: "DynamicAudio", targets: ["DynamicAudio"]),
+        // Host only: the audio contract over a host's own mixer and decoders.
+        .library(name: "RuntimeAudio", targets: ["RuntimeAudio"]),
         // Shared: a map the host draws, in MapKit for SwiftUI's shape.
         .library(name: "DynamicMapKit", targets: ["DynamicMapKit"]),
         // Host only: the maps contract over the service a host is built with.
@@ -622,6 +627,23 @@ let package = Package(
         .testTarget(
             name: "RuntimeMediaTests",
             dependencies: ["RuntimeMedia", "DynamicMedia", "DynamicFiles", "RuntimeHost", "RuntimeNative", "RuntimeCore"]
+        ),
+        .target(
+            name: "DynamicAudio",
+            dependencies: ["DynamicRuntime", "DynamicFiles"],
+            path: "Contracts/DynamicAudio"
+        ),
+        .target(
+            name: "RuntimeAudio",
+            dependencies: ["DynamicAudio", "DynamicFiles", "DynamicRuntime", "RuntimeCore", "RuntimeHost"]
+        ),
+        .testTarget(
+            name: "DynamicAudioTests",
+            dependencies: ["DynamicAudio", "DynamicFiles", "RuntimeNative"]
+        ),
+        .testTarget(
+            name: "RuntimeAudioTests",
+            dependencies: ["RuntimeAudio", "DynamicAudio", "DynamicFiles", "RuntimeHost", "RuntimeNative", "RuntimeCore"]
         ),
         .target(
             name: "DynamicBackgroundTasks",

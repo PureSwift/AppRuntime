@@ -1,7 +1,10 @@
 # Audio
 
-> **Draft.** Nothing here is implemented: no module, no host. It specifies
-> §8.8 of `DynamicRuntime.md`.
+**Status:** built on 2026-12-07: `DynamicAudio` and `RuntimeAudio` here.
+DarwinAppRuntime's `AVAudioEngine` host and LinuxAppRuntime's SDL3 one
+come next; the Android and browser hosts later. It specifies §8.8 of
+`DynamicRuntime.md`. What changed from the draft while building is at the
+end.
 
 Module `DynamicAudio`: sound playback. The host decodes and mixes; the
 guest says what to play. Recording isn't part of it.
@@ -10,6 +13,7 @@ guest says what to play. Recording isn't part of it.
 |---|---|---|---|---|---|
 | `AudioOutput` | contract, `requires: "audio"` | `AVAudioEngine`, `AVAudioSession` | AAudio (through Oboe) with the host's mixer | SDL3 audio | `AudioContext` |
 | `AudioOutputDelegate` | callback | | | | |
+| `SoundLoadCallback` | callback | `AVAudioFile` | `MediaExtractor` + `MediaCodec` | GStreamer | `decodeAudioData` |
 | `Sound` | contract | `AVAudioPCMBuffer`, or an `AVAudioFile` when streaming | decoded PCM, or `MediaExtractor` + `MediaCodec` when streaming | decoded PCM, or a decoder when streaming | `AudioBuffer`, or a media element when streaming |
 | `Voice` | contract | `AVAudioPlayerNode` + `AVAudioUnitVarispeed` | a mixer channel | a bound `SDL_AudioStream` | `AudioBufferSourceNode` + `GainNode` + `StereoPannerNode` |
 | `AudioStream` | contract | an `AVAudioSourceNode` reading a ring buffer | a ring buffer the mixer reads | `SDL_AudioStream` | an `AudioWorkletNode` reading a ring buffer |
@@ -19,13 +23,20 @@ These are one valid implementation each; a host may use anything that
 meets the rules below. iOS 6 has no `AVAudioEngine` and uses OpenAL or
 Audio Queues.
 
-Guest-side Swift: `AudioOutputState`, `AudioError`, and `PCMBuffer`, which
-packs `Int16` samples into the bytes `AudioStream.write` takes.
+Guest-side Swift:
+- `AudioEngine` wraps the output for app code.
+- `PCMStream` wraps a stream.
+- `AudioOutputState` and `AudioError` are the values.
+- `PCMBuffer` packs `Int16` samples into the bytes `AudioStream.write`
+  takes.
+
+The host side every Swift host shares is `RuntimeAudio`'s
+`HostAudioOutput`, over the host's `AudioPlatform`.
 
 ## Contracts
 
 ```swift
-@DynamicRuntime("org.pureswift.audio.AudioOutput", requires: .audio)
+@DynamicRuntime("org.pureswift.audio.Output", requires: .audio)
 protocol AudioOutput {
     static func make(_ delegate: AudioOutputDelegate) -> Self
     func state() -> Int32                               // AudioOutputState
@@ -33,29 +44,38 @@ protocol AudioOutput {
     func setVolume(_ volume: Float)                     // master, 0…1
     func setMixesWithOthers(_ mixes: Bool)
 
-    // Sounds
-    func load(_ resource: String, streaming: Bool) throws -> Sound
-    func decode(_ data: [UInt8]) throws -> Sound
+    // Sounds: answered once, through the callback
+    func load(_ directory: Int32, path: String, streaming: Bool, callback: SoundLoadCallback)
+    func decode(_ data: [UInt8], streaming: Bool, callback: SoundLoadCallback)
     func play(_ sound: Sound, volume: Float, pan: Float, rate: Float, loops: Int32) -> Voice?
 
     // Generated audio
-    func makeStream(sampleRate: Int32, channels: Int32) throws -> AudioStream
+    func makeStream(_ sampleRate: Int32, channels: Int32) -> AudioStream?
 }
 
-@DynamicCallback("org.pureswift.audio.AudioOutputDelegate")
+@DynamicCallback("org.pureswift.audio.OutputDelegate")
 protocol AudioOutputDelegate {
-    func didChangeState(_ output: AudioOutput)
-    func didFinish(_ voice: Voice)
+    func didChangeState(_ state: Int32)                 // AudioOutputState
+    func didFinish(_ voice: Int32)                      // its identifier()
+}
+
+@DynamicCallback("org.pureswift.audio.LoadCallback")
+protocol SoundLoadCallback {
+    func didLoad(_ sound: Sound)
+    func didFail(_ code: Int32)                         // AudioError
 }
 
 @DynamicRuntime("org.pureswift.audio.Sound")
 protocol Sound {
+    func identifier() -> Int32
     func duration() -> Double                           // seconds
     func channels() -> Int32
+    func isStreaming() -> Bool
 }
 
 @DynamicRuntime("org.pureswift.audio.Voice")
 protocol Voice {
+    func identifier() -> Int32
     func isPlaying() -> Bool
     func setPaused(_ paused: Bool)
     func setVolume(_ volume: Float)                     // 0…1
@@ -64,7 +84,7 @@ protocol Voice {
     func stop()
 }
 
-@DynamicRuntime("org.pureswift.audio.AudioStream")
+@DynamicRuntime("org.pureswift.audio.Stream")
 protocol AudioStream {
     func setDelegate(_ delegate: AudioStreamDelegate?)
     func write(_ samples: [UInt8]) -> Int32             // frames accepted
@@ -75,11 +95,14 @@ protocol AudioStream {
     func clear()
 }
 
-@DynamicCallback("org.pureswift.audio.AudioStreamDelegate")
+@DynamicCallback("org.pureswift.audio.StreamDelegate")
 protocol AudioStreamDelegate {
-    func needsFrames(_ stream: AudioStream, frames: Int32)
+    func needsFrames(_ frames: Int32)
 }
 ```
+
+Only `AudioOutput` needs the capability. Sounds, voices and streams come
+from it, so they need no capability of their own.
 
 ## Permissions
 
@@ -111,7 +134,7 @@ computes.
 
 ## Sounds
 
-**Formats.** Every host decodes these; anything else throws
+**Formats.** Every host decodes these; anything else fails with
 `AudioError.unsupportedFormat`:
 
 | Format | Detail |
@@ -123,9 +146,12 @@ A host may decode more (AAC, Ogg Vorbis), but an app that relies on it
 isn't portable.
 
 **Loading.**
-- `load(_:streaming:)` reads a bundle resource by path, as `Bundle` does.
-- `decode(_:)` takes a whole file's bytes, for sounds the app downloaded
-  or generated.
+- `load` reads a file as `Files` names it: a `FileDirectory` raw value
+  and a path, usually in `.bundle`.
+- `decode` takes a whole file's bytes, for sounds the app downloaded or
+  generated.
+- Both decode off the main thread and answer once, through their
+  `SoundLoadCallback`, on it.
 - A sound is resampled to the output's rate once, when it loads.
 - **`streaming: false`** decodes the whole sound into memory: right for
   effects, and it can play as many voices at once as the host has.
@@ -144,8 +170,8 @@ isn't portable.
 
 - **Voices:** every host mixes at least 32 at once. Past the host's limit
   `play` returns `nil`; the guest decides what to drop.
-- `didFinish` arrives when a voice ends by itself or by `stop()`, and the
-  host releases its hold on it. Releasing a playing `Voice` handle doesn't
+- `didFinish` arrives when a voice ends by itself or by `stop()`, naming
+  the voice's `identifier()`, and the host releases its hold on it. Releasing a playing `Voice` handle doesn't
   stop it: a one-shot effect needs no bookkeeping. Keep the handle of a
   voice that loops forever, since `stop()` is the only way to end it.
 - Releasing a `Sound` frees it once its voices finish.
@@ -214,23 +240,63 @@ them mixes in the guest and uses a stream.
 
 ## Errors
 
-`AudioError`, thrown by `load`, `decode` and `makeStream`:
+`AudioError`, given to a `SoundLoadCallback` and thrown by the guest's
+wrappers:
 
 | Value | Case |
 |---|---|
-| 1 | `notFound`: no such resource |
+| 1 | `notFound`: no such file |
 | 2 | `unsupportedFormat` |
-| 3 | `unavailable`: no output device, or no capability |
-| 4 | `invalidArgument`: a sample rate outside 8000…48000, or channels other than 1 or 2 |
+| 3 | `unavailable`: no output device, no capability, or a host without the contract |
+| 4 | `invalidArgument`: a sample rate outside 8000…48000, channels other than 1 or 2, or a path no host accepts |
+| 5 | `cancelled`: the task waiting for a load was cancelled; never from the host |
 
-## Async/await
+## For a guest
 
-Guest-side only (§6.2.1):
+`AudioEngine` wraps the output. `AudioEngine.shared` is the app's.
 
-| Wrapper | Calls |
+| Member | Does |
 |---|---|
-| `AsyncAudioOutput` | `states`: `EventStream` of `AudioOutputState`; `play(_:…) async`, which returns when the voice finishes and stops it when cancelled |
-| `AsyncAudioStream` | `write(_:) async`, which suspends while the queue is full |
+| `state`, `onStateChange`, `states` | the output's state, a closure, and an `EventStream` of it |
+| `resume()`, `volume`, `mixesWithOthers` | the output's settings |
+| `load(_ file:streaming:)` | `async throws(AudioError) -> any Sound`, or with a completion handler |
+| `decode(_ data:streaming:)` | the same, from bytes |
+| `play(_:volume:pan:rate:loops:onFinish:)` | `-> (any Voice)?`, arguments clamped to their ranges |
+| `playToEnd(_:…)` | `async -> Bool`: returns when the voice ends, and stops it when the task is cancelled |
+| `makeStream(sampleRate:channels:)` | `throws(AudioError) -> PCMStream`, with the format checked first |
+
+On a host without the contract, or without `.audio` in the manifest,
+`AudioOutputProxy.isAvailable` is false. The engine's state is then
+`unavailable`, loads fail with `.unavailable` and `play` returns nil. It
+never traps.
+
+`PCMStream` has these members:
+- `write(_ buffer: PCMBuffer) -> Int` writes what fits.
+- `write(_:) async` waits for room, through `needsFrames`, until all of
+  the buffer is queued.
+- `onNeedsFrames`, `queuedFrames`, `capacity`, `isPaused`, `volume` and
+  `clear()`.
+
+## The shared host
+
+`RuntimeAudio` is the contract over a host's `AudioPlatform`:
+- `makeOutput(for:)` gives a `PlatformAudioOutput` (the mixer), or nil
+  when there's no device.
+- `decode(_:streaming:completion:)` is called off the main thread.
+- The mixer plays `PlatformVoice`s and makes `PlatformStream`s.
+
+`HostAudioOutput` keeps the rules:
+- It finds files through `HostFiles`, or through a replaceable
+  `findFile`.
+- It decodes through replaceable `work` and `deliver` hops, and answers
+  on the main thread.
+- It clamps every argument.
+- It holds each voice until it ends.
+- It plays a streaming sound once at a time.
+- It stops at `maximumVoices` (32 by default).
+- It sends whole frames only.
+- It asks a stream's delegate for frames once each time the platform
+  says the queue is below half, and not again until the guest writes.
 
 ## Threading
 
@@ -240,23 +306,50 @@ thread touches only the host's mixer and ring buffers.
 ## Example
 
 ```swift
-final class GameAudio: AudioOutputDelegate {
-    var output: AudioOutput!
-    var jump: Sound!
+final class GameAudio {
+    let audio = AudioEngine.shared
+    var jump: (any Sound)?
+    var music: (any Voice)?
 
-    func start() throws {
-        output = AudioOutputProxy.make(self)
-        output.setMixesWithOthers(true)
-        jump = try output.load("sounds/jump.wav", streaming: false)
-        let music = try output.load("music/level1.mp3", streaming: true)
-        _ = output.play(music, volume: 0.6, pan: 0, rate: 1, loops: -1)
+    func start() async throws(AudioError) {
+        audio.mixesWithOthers = true
+        jump = try await audio.load(.bundle / "sounds/jump.wav")
+        let theme = try await audio.load(.bundle / "music/level1.mp3", streaming: true)
+        music = audio.play(theme, volume: 0.6, loops: -1)
     }
 
-    func playJump() {
-        _ = output.play(jump, volume: 1, pan: 0, rate: 1, loops: 0)
+    func playJump(at x: Float) {
+        if let jump {
+            audio.play(jump, pan: x)
+        }
     }
-
-    func didChangeState(_ output: AudioOutput) {}
-    func didFinish(_ voice: Voice) {}
 }
 ```
+
+## Changed while building
+
+1. **Loading is asynchronous.** The draft's `load` and `decode` threw
+   and returned a `Sound`. Two things changed that:
+   - A contract's `throws` is only ever `RuntimeError`, so `AudioError`
+     couldn't cross it. Every other contract sends a domain error as an
+     `Int32` code through a callback.
+   - Decoding an MP3 on the main thread would stall a frame.
+
+   Each load now takes a `SoundLoadCallback` and is answered once.
+2. **`makeStream` returns nil** instead of throwing. `AudioEngine`
+   checks the format first and throws `invalidArgument` itself.
+3. **`load` names a file as `Files` does**: a directory and a path, as
+   `MediaPlayback.loadFile` takes, instead of only a bundle resource.
+4. **`Sound` and `Voice` have `identifier()`.** A guest's handle to a
+   host object reaches the host as a proxy, not as the host's own
+   object, so the host finds the sound it decoded by number.
+   `didFinish` names a voice by number too, which the guest can match
+   without a round trip.
+5. **Only `AudioOutput` requires `.audio`.** A host without the contract
+   leaves `AudioOutputProxy.isAvailable` false, and the guest's engine
+   reports `unavailable`.
+6. **`AudioError.cancelled`** is added for the async wrappers.
+7. **Names** follow the other contracts: `org.pureswift.audio.Output`,
+   `.OutputDelegate`, `.LoadCallback`, `.Sound`, `.Voice`, `.Stream` and
+   `.StreamDelegate`. The draft's `AsyncAudioOutput` and
+   `AsyncAudioStream` became `AudioEngine` and `PCMStream`.

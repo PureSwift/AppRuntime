@@ -840,12 +840,12 @@ The render IR's events (`tap`, `change`, …) are for controls. A game needs raw
 
 ### 8.8 Audio
 
-**Status:** draft; not implemented. Detail: `Documentation/Contracts/Audio.md`.
+**Status:** built on the guest side, with the shared host side (`DynamicAudio`, `RuntimeAudio`); no host yet. Detail: `Documentation/Contracts/Audio.md`.
 
 It's specified here because games are its first user; the contract doesn't need a surface.
 
 - A contract module, `DynamicAudio`, with two ways to make sound:
-  - **Sounds:** the host decodes a file (WAV or MP3) from the bundle or from bytes, and mixes any number of playing `Voice`s with volume, pan and rate. Effects start within the device's buffer, because no guest code runs per sample.
+  - **Sounds:** the host decodes a file (WAV or MP3) from the bundle or from bytes, off the main thread, and mixes any number of playing `Voice`s with volume, pan and rate. Effects start within the device's buffer, because no guest code runs per sample.
   - **Streams:** the guest writes 16-bit PCM into a host-side queue, for generated audio (emulators, trackers, synthesis).
 - **The audio thread never enters the guest.** The guest runs only on the main thread (§6.4), so there is no render callback: a stream's delegate is asked for more frames on the main thread, ahead of time, and the queue's depth is the stream's latency.
 - Playback only, in the foreground only. Recording and background playback are separate capabilities for later.
