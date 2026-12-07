@@ -4,6 +4,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "gles2.h"
 
@@ -626,4 +627,148 @@ void glVertexAttribPointer(GLuint index, GLint size, GLenum type, GLboolean norm
 
 void glViewport(GLint x, GLint y, GLsizei width, GLsizei height) {
     fake_gl_record("glViewport(%d, %d, %d, %d)", (int)x, (int)y, (int)width, (int)height);
+}
+
+void *fake_gl_function(const char *name) {
+    if (strcmp(name, "glActiveTexture") == 0) return (void *)glActiveTexture;
+    if (strcmp(name, "glAttachShader") == 0) return (void *)glAttachShader;
+    if (strcmp(name, "glBindAttribLocation") == 0) return (void *)glBindAttribLocation;
+    if (strcmp(name, "glBindBuffer") == 0) return (void *)glBindBuffer;
+    if (strcmp(name, "glBindFramebuffer") == 0) return (void *)glBindFramebuffer;
+    if (strcmp(name, "glBindRenderbuffer") == 0) return (void *)glBindRenderbuffer;
+    if (strcmp(name, "glBindTexture") == 0) return (void *)glBindTexture;
+    if (strcmp(name, "glBlendColor") == 0) return (void *)glBlendColor;
+    if (strcmp(name, "glBlendEquation") == 0) return (void *)glBlendEquation;
+    if (strcmp(name, "glBlendEquationSeparate") == 0) return (void *)glBlendEquationSeparate;
+    if (strcmp(name, "glBlendFunc") == 0) return (void *)glBlendFunc;
+    if (strcmp(name, "glBlendFuncSeparate") == 0) return (void *)glBlendFuncSeparate;
+    if (strcmp(name, "glBufferData") == 0) return (void *)glBufferData;
+    if (strcmp(name, "glBufferSubData") == 0) return (void *)glBufferSubData;
+    if (strcmp(name, "glCheckFramebufferStatus") == 0) return (void *)glCheckFramebufferStatus;
+    if (strcmp(name, "glClear") == 0) return (void *)glClear;
+    if (strcmp(name, "glClearColor") == 0) return (void *)glClearColor;
+    if (strcmp(name, "glClearDepthf") == 0) return (void *)glClearDepthf;
+    if (strcmp(name, "glClearStencil") == 0) return (void *)glClearStencil;
+    if (strcmp(name, "glColorMask") == 0) return (void *)glColorMask;
+    if (strcmp(name, "glCompileShader") == 0) return (void *)glCompileShader;
+    if (strcmp(name, "glCompressedTexImage2D") == 0) return (void *)glCompressedTexImage2D;
+    if (strcmp(name, "glCompressedTexSubImage2D") == 0) return (void *)glCompressedTexSubImage2D;
+    if (strcmp(name, "glCopyTexImage2D") == 0) return (void *)glCopyTexImage2D;
+    if (strcmp(name, "glCopyTexSubImage2D") == 0) return (void *)glCopyTexSubImage2D;
+    if (strcmp(name, "glCreateProgram") == 0) return (void *)glCreateProgram;
+    if (strcmp(name, "glCreateShader") == 0) return (void *)glCreateShader;
+    if (strcmp(name, "glCullFace") == 0) return (void *)glCullFace;
+    if (strcmp(name, "glDeleteBuffers") == 0) return (void *)glDeleteBuffers;
+    if (strcmp(name, "glDeleteFramebuffers") == 0) return (void *)glDeleteFramebuffers;
+    if (strcmp(name, "glDeleteProgram") == 0) return (void *)glDeleteProgram;
+    if (strcmp(name, "glDeleteRenderbuffers") == 0) return (void *)glDeleteRenderbuffers;
+    if (strcmp(name, "glDeleteShader") == 0) return (void *)glDeleteShader;
+    if (strcmp(name, "glDeleteTextures") == 0) return (void *)glDeleteTextures;
+    if (strcmp(name, "glDepthFunc") == 0) return (void *)glDepthFunc;
+    if (strcmp(name, "glDepthMask") == 0) return (void *)glDepthMask;
+    if (strcmp(name, "glDepthRangef") == 0) return (void *)glDepthRangef;
+    if (strcmp(name, "glDetachShader") == 0) return (void *)glDetachShader;
+    if (strcmp(name, "glDisable") == 0) return (void *)glDisable;
+    if (strcmp(name, "glDisableVertexAttribArray") == 0) return (void *)glDisableVertexAttribArray;
+    if (strcmp(name, "glDrawArrays") == 0) return (void *)glDrawArrays;
+    if (strcmp(name, "glDrawElements") == 0) return (void *)glDrawElements;
+    if (strcmp(name, "glEnable") == 0) return (void *)glEnable;
+    if (strcmp(name, "glEnableVertexAttribArray") == 0) return (void *)glEnableVertexAttribArray;
+    if (strcmp(name, "glFinish") == 0) return (void *)glFinish;
+    if (strcmp(name, "glFlush") == 0) return (void *)glFlush;
+    if (strcmp(name, "glFramebufferRenderbuffer") == 0) return (void *)glFramebufferRenderbuffer;
+    if (strcmp(name, "glFramebufferTexture2D") == 0) return (void *)glFramebufferTexture2D;
+    if (strcmp(name, "glFrontFace") == 0) return (void *)glFrontFace;
+    if (strcmp(name, "glGenBuffers") == 0) return (void *)glGenBuffers;
+    if (strcmp(name, "glGenerateMipmap") == 0) return (void *)glGenerateMipmap;
+    if (strcmp(name, "glGenFramebuffers") == 0) return (void *)glGenFramebuffers;
+    if (strcmp(name, "glGenRenderbuffers") == 0) return (void *)glGenRenderbuffers;
+    if (strcmp(name, "glGenTextures") == 0) return (void *)glGenTextures;
+    if (strcmp(name, "glGetActiveAttrib") == 0) return (void *)glGetActiveAttrib;
+    if (strcmp(name, "glGetActiveUniform") == 0) return (void *)glGetActiveUniform;
+    if (strcmp(name, "glGetAttachedShaders") == 0) return (void *)glGetAttachedShaders;
+    if (strcmp(name, "glGetAttribLocation") == 0) return (void *)glGetAttribLocation;
+    if (strcmp(name, "glGetBooleanv") == 0) return (void *)glGetBooleanv;
+    if (strcmp(name, "glGetBufferParameteriv") == 0) return (void *)glGetBufferParameteriv;
+    if (strcmp(name, "glGetError") == 0) return (void *)glGetError;
+    if (strcmp(name, "glGetFloatv") == 0) return (void *)glGetFloatv;
+    if (strcmp(name, "glGetFramebufferAttachmentParameteriv") == 0) return (void *)glGetFramebufferAttachmentParameteriv;
+    if (strcmp(name, "glGetIntegerv") == 0) return (void *)glGetIntegerv;
+    if (strcmp(name, "glGetProgramiv") == 0) return (void *)glGetProgramiv;
+    if (strcmp(name, "glGetProgramInfoLog") == 0) return (void *)glGetProgramInfoLog;
+    if (strcmp(name, "glGetRenderbufferParameteriv") == 0) return (void *)glGetRenderbufferParameteriv;
+    if (strcmp(name, "glGetShaderiv") == 0) return (void *)glGetShaderiv;
+    if (strcmp(name, "glGetShaderInfoLog") == 0) return (void *)glGetShaderInfoLog;
+    if (strcmp(name, "glGetShaderPrecisionFormat") == 0) return (void *)glGetShaderPrecisionFormat;
+    if (strcmp(name, "glGetShaderSource") == 0) return (void *)glGetShaderSource;
+    if (strcmp(name, "glGetString") == 0) return (void *)glGetString;
+    if (strcmp(name, "glGetTexParameterfv") == 0) return (void *)glGetTexParameterfv;
+    if (strcmp(name, "glGetTexParameteriv") == 0) return (void *)glGetTexParameteriv;
+    if (strcmp(name, "glGetUniformfv") == 0) return (void *)glGetUniformfv;
+    if (strcmp(name, "glGetUniformiv") == 0) return (void *)glGetUniformiv;
+    if (strcmp(name, "glGetUniformLocation") == 0) return (void *)glGetUniformLocation;
+    if (strcmp(name, "glGetVertexAttribfv") == 0) return (void *)glGetVertexAttribfv;
+    if (strcmp(name, "glGetVertexAttribiv") == 0) return (void *)glGetVertexAttribiv;
+    if (strcmp(name, "glGetVertexAttribPointerv") == 0) return (void *)glGetVertexAttribPointerv;
+    if (strcmp(name, "glHint") == 0) return (void *)glHint;
+    if (strcmp(name, "glIsBuffer") == 0) return (void *)glIsBuffer;
+    if (strcmp(name, "glIsEnabled") == 0) return (void *)glIsEnabled;
+    if (strcmp(name, "glIsFramebuffer") == 0) return (void *)glIsFramebuffer;
+    if (strcmp(name, "glIsProgram") == 0) return (void *)glIsProgram;
+    if (strcmp(name, "glIsRenderbuffer") == 0) return (void *)glIsRenderbuffer;
+    if (strcmp(name, "glIsShader") == 0) return (void *)glIsShader;
+    if (strcmp(name, "glIsTexture") == 0) return (void *)glIsTexture;
+    if (strcmp(name, "glLineWidth") == 0) return (void *)glLineWidth;
+    if (strcmp(name, "glLinkProgram") == 0) return (void *)glLinkProgram;
+    if (strcmp(name, "glPixelStorei") == 0) return (void *)glPixelStorei;
+    if (strcmp(name, "glPolygonOffset") == 0) return (void *)glPolygonOffset;
+    if (strcmp(name, "glReadPixels") == 0) return (void *)glReadPixels;
+    if (strcmp(name, "glRenderbufferStorage") == 0) return (void *)glRenderbufferStorage;
+    if (strcmp(name, "glSampleCoverage") == 0) return (void *)glSampleCoverage;
+    if (strcmp(name, "glScissor") == 0) return (void *)glScissor;
+    if (strcmp(name, "glShaderSource") == 0) return (void *)glShaderSource;
+    if (strcmp(name, "glStencilFunc") == 0) return (void *)glStencilFunc;
+    if (strcmp(name, "glStencilFuncSeparate") == 0) return (void *)glStencilFuncSeparate;
+    if (strcmp(name, "glStencilMask") == 0) return (void *)glStencilMask;
+    if (strcmp(name, "glStencilMaskSeparate") == 0) return (void *)glStencilMaskSeparate;
+    if (strcmp(name, "glStencilOp") == 0) return (void *)glStencilOp;
+    if (strcmp(name, "glStencilOpSeparate") == 0) return (void *)glStencilOpSeparate;
+    if (strcmp(name, "glTexImage2D") == 0) return (void *)glTexImage2D;
+    if (strcmp(name, "glTexParameterf") == 0) return (void *)glTexParameterf;
+    if (strcmp(name, "glTexParameterfv") == 0) return (void *)glTexParameterfv;
+    if (strcmp(name, "glTexParameteri") == 0) return (void *)glTexParameteri;
+    if (strcmp(name, "glTexParameteriv") == 0) return (void *)glTexParameteriv;
+    if (strcmp(name, "glTexSubImage2D") == 0) return (void *)glTexSubImage2D;
+    if (strcmp(name, "glUniform1f") == 0) return (void *)glUniform1f;
+    if (strcmp(name, "glUniform1fv") == 0) return (void *)glUniform1fv;
+    if (strcmp(name, "glUniform1i") == 0) return (void *)glUniform1i;
+    if (strcmp(name, "glUniform1iv") == 0) return (void *)glUniform1iv;
+    if (strcmp(name, "glUniform2f") == 0) return (void *)glUniform2f;
+    if (strcmp(name, "glUniform2fv") == 0) return (void *)glUniform2fv;
+    if (strcmp(name, "glUniform2i") == 0) return (void *)glUniform2i;
+    if (strcmp(name, "glUniform2iv") == 0) return (void *)glUniform2iv;
+    if (strcmp(name, "glUniform3f") == 0) return (void *)glUniform3f;
+    if (strcmp(name, "glUniform3fv") == 0) return (void *)glUniform3fv;
+    if (strcmp(name, "glUniform3i") == 0) return (void *)glUniform3i;
+    if (strcmp(name, "glUniform3iv") == 0) return (void *)glUniform3iv;
+    if (strcmp(name, "glUniform4f") == 0) return (void *)glUniform4f;
+    if (strcmp(name, "glUniform4fv") == 0) return (void *)glUniform4fv;
+    if (strcmp(name, "glUniform4i") == 0) return (void *)glUniform4i;
+    if (strcmp(name, "glUniform4iv") == 0) return (void *)glUniform4iv;
+    if (strcmp(name, "glUniformMatrix2fv") == 0) return (void *)glUniformMatrix2fv;
+    if (strcmp(name, "glUniformMatrix3fv") == 0) return (void *)glUniformMatrix3fv;
+    if (strcmp(name, "glUniformMatrix4fv") == 0) return (void *)glUniformMatrix4fv;
+    if (strcmp(name, "glUseProgram") == 0) return (void *)glUseProgram;
+    if (strcmp(name, "glValidateProgram") == 0) return (void *)glValidateProgram;
+    if (strcmp(name, "glVertexAttrib1f") == 0) return (void *)glVertexAttrib1f;
+    if (strcmp(name, "glVertexAttrib1fv") == 0) return (void *)glVertexAttrib1fv;
+    if (strcmp(name, "glVertexAttrib2f") == 0) return (void *)glVertexAttrib2f;
+    if (strcmp(name, "glVertexAttrib2fv") == 0) return (void *)glVertexAttrib2fv;
+    if (strcmp(name, "glVertexAttrib3f") == 0) return (void *)glVertexAttrib3f;
+    if (strcmp(name, "glVertexAttrib3fv") == 0) return (void *)glVertexAttrib3fv;
+    if (strcmp(name, "glVertexAttrib4f") == 0) return (void *)glVertexAttrib4f;
+    if (strcmp(name, "glVertexAttrib4fv") == 0) return (void *)glVertexAttrib4fv;
+    if (strcmp(name, "glVertexAttribPointer") == 0) return (void *)glVertexAttribPointer;
+    if (strcmp(name, "glViewport") == 0) return (void *)glViewport;
+    return NULL;
 }
