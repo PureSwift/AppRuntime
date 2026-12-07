@@ -18,6 +18,8 @@ API, and what's generated from it.
   asked, for tests that link an app's library. It defines every function,
   as a real GL library does.
 - Packages/Games/Tests/CFakeGL: the same GL, for DynamicSprite's tests.
+- Packages/RuntimeWasm/Tests/CFakeGL: the same GL again, which the WasmKit
+  tests load into the shim's table by name.
 
 wasm2c-shim.py imports this module for the wrappers that connect a
 translated module's `env.gl` imports to the shim.
@@ -47,6 +49,8 @@ FAKE_HEADER = ROOT / "Packages" / "LinkedSlice" / "Tests" / "CFakeGL" / "include
 FAKE_SOURCE = ROOT / "Packages" / "LinkedSlice" / "Tests" / "CFakeGL" / "fake_gl.c"
 GAMES_FAKE_HEADER = ROOT / "Packages" / "Games" / "Tests" / "CFakeGL" / "include" / "fake_gl.h"
 GAMES_FAKE_SOURCE = ROOT / "Packages" / "Games" / "Tests" / "CFakeGL" / "fake_gl.c"
+WASM_FAKE_HEADER = ROOT / "Packages" / "RuntimeWasm" / "Tests" / "CFakeGL" / "include" / "fake_gl.h"
+WASM_FAKE_SOURCE = ROOT / "Packages" / "RuntimeWasm" / "Tests" / "CFakeGL" / "fake_gl.c"
 
 # The wasm import module (§8.1).
 IMPORT_MODULE = "env.gl"
@@ -1377,6 +1381,9 @@ void fake_gl_reset(void);
 /* A new GL context: rt_gl_context_generation's answer changes. */
 void fake_gl_new_context(void);
 
+/* The function of that name, or null: a lookup for rt_gl_api_load. */
+void *fake_gl_function(const char *name);
+
 #endif /* FAKE_GL_H */
 """
 
@@ -1385,6 +1392,7 @@ FAKE_PRELUDE = GENERATED + r"""
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "gles2.h"
 
@@ -1490,8 +1498,16 @@ def fake_function(function):
     return "\n".join(lines) + "\n"
 
 
+def fake_lookup():
+    lines = ["void *fake_gl_function(const char *name) {"]
+    for function in functions():
+        lines.append(f'    if (strcmp(name, "{function.name}") == 0) return (void *){function.name};')
+    lines += ["    return NULL;", "}"]
+    return "\n".join(lines) + "\n"
+
+
 def fake_source():
-    return FAKE_PRELUDE + "\n".join(fake_function(function) for function in functions())
+    return FAKE_PRELUDE + "\n".join([fake_function(function) for function in functions()] + [fake_lookup()])
 
 
 # ---------------------------------------------------------------------------
@@ -1501,7 +1517,8 @@ def fake_source():
 def outputs():
     return {GUEST_HEADER: guest_header(), SHIM_HEADER: shim_header(), SHIM_SOURCE: shim_source(),
             FAKE_HEADER: FAKE_HEADER_TEXT, FAKE_SOURCE: fake_source(),
-            GAMES_FAKE_HEADER: FAKE_HEADER_TEXT, GAMES_FAKE_SOURCE: fake_source()}
+            GAMES_FAKE_HEADER: FAKE_HEADER_TEXT, GAMES_FAKE_SOURCE: fake_source(),
+            WASM_FAKE_HEADER: FAKE_HEADER_TEXT, WASM_FAKE_SOURCE: fake_source()}
 
 
 def main():
