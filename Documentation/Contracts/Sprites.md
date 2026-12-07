@@ -210,7 +210,15 @@ the host's audio it's silent.
   (`Scenes.md`). `TextureAtlas.named(_:)` reads it.
 - **Tile maps:** Tiled `.tmx` files are baked the same way, into what
   `TileMap` and `TileSet` hold.
-- **SpriteKit `.sks` files** are later ([Not in this design](#not-in-this-design)).
+- **SpriteKit `.sks` files:** a scene or node, a tile-set archive or an
+  action library made in Xcode's editors is baked with swift-sprite's
+  `SpriteScene` (departure 5). `SpriteAssets.shared.scene(named:)` makes
+  its nodes in the guest with the same `makeNode` a host runs, and
+  `actions(named:)` gives a library's actions. Images the file holds
+  become PNGs beside it, `.fsh` shaders are put in it, and an image,
+  atlas region, referenced scene or tile set that isn't in the folder
+  fails the bake. Labels use a baked BMFont of their font's name, or the
+  host's font; sound actions play `Sounds/<name>` from the bundle.
 
 `SpriteFormats` reads these with Foundation, which the build machine has
 and a guest doesn't. Baking keeps Foundation out of the guest.
@@ -368,8 +376,6 @@ long as native.
 
 ## Not in this design
 
-- **`.sks` scene files.** `SpriteFormats` reads them with Foundation.
-  Next: bake them at build time as atlases are.
 - **`VideoNode`.** Video is `DynamicMedia`'s `VideoPlayer`, beside the
   scene. A `SceneVideoOutput` over it would copy every frame into the
   guest.
@@ -471,7 +477,11 @@ On 2026-12-06:
    swift-binary-parsing's fork doesn't build Embedded yet (`Scenes.md`).
    `guest.py bundle` runs `sprite-bake` on a `Sprites` folder. BMFont
    files are read with swift-sprite's `SpriteFormats` as they're baked;
-   fonts packed in colour channels aren't read.
+   fonts packed in colour channels aren't read. A `.sks` is baked into
+   swift-sprite's own form, `SpriteScene`'s, which a guest reads
+   without Foundation: `<name>.spritescene`, `<name>.spritetileset` or
+   `<name>.spriteactions`, beside `<name>.image0.png`… for images it
+   held.
 6. **The scene is built on the main actor.** Hosted builds keep
    `SpriteGraph`'s nodes on it and an Embedded build has no actors, so
    `onSceneActor { }` makes a scene from a SwiftUI `App`'s `init` in
@@ -500,7 +510,8 @@ Approved on 2026-12-02.
    on nodes.
 5. **`Label`s use `DynamicFonts`** (`Fonts.md`) through swift-sprite's
    `BitmapFont` and `TextShaper`; sprites have no contract of their own.
-6. **Atlases and tile maps are baked at build time;** `.sks` files wait.
+6. **Atlases and tile maps are baked at build time,** and so, since,
+   are `.sks` files.
 7. **`Packages/Games`**, one package for sprites and scenes.
 8. **Physics is ported to Swift** (`Physics2D`, a faithful port of
    Box2D v3, checked against the C library), rather than Box2D's C
