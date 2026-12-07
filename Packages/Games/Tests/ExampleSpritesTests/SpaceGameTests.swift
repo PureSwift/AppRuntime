@@ -46,6 +46,29 @@ import SpriteBaking
         #expect(model.score == "Dodged 0  Hits 0")
     }
 
+    @Test func pausedIsInTheBakedPixelFont() async throws {
+        let (game, model, _) = try await game()
+        let label = try #require(game.pausedLabel)
+        #expect(label.text == "PAUSED" && label.isHidden)
+        #expect(label.parent === game.camera)
+        // The baked font, not the host's: nearest filtering, 3×5 glyphs at 8 times.
+        let font = try #require(SpriteAssets.shared.font(named: "pixel"))
+        #expect(label.font?.texture == font.texture)
+        #expect(label.fontSize == 40)
+        #expect(TextureStore.shared.entries[font.texture.id]?.filtering == .nearest)
+        // Six glyphs 3 wide with an advance of 4, at 8 times: 5 × 32 + 24.
+        let bounds = try #require(label.localBounds)
+        #expect(abs(bounds.width - 184) < 0.001)
+        #expect(bounds.height >= 40)
+
+        model.isPaused = true
+        game.showPaused()
+        #expect(!label.isHidden)
+        model.isPaused = false
+        game.showPaused()
+        #expect(label.isHidden)
+    }
+
     @Test func theFirstRockHitsTheShip() async throws {
         let (game, model, _) = try await game()
         run(game, seconds: 2)
