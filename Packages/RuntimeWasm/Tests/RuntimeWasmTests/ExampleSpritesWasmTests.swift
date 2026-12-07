@@ -202,6 +202,7 @@ extension WasmShimTests {
         // The atlas, the map's sheet and the font's atlas uploaded; the
         // shaders compiled; the scene drawn in index batches.
         #expect(first.components(separatedBy: "glTexImage2D(").count - 1 >= 3)
+        #expect(!first.contains(", 80, 28, 0, "), "nothing is in the pixel font yet")
         #expect(first.contains("glCompileShader("))
         #expect(first.contains("glDrawElements(0x0004"), "triangles")
         #expect(first.contains("glViewport(0, 0, 640, 960)"))
@@ -225,13 +226,16 @@ extension WasmShimTests {
         })
         #expect(dodged >= 2)
 
-        // Paused, the game still draws, and the score stands.
+        // Paused, the game still draws, the score stands, and "PAUSED" is
+        // drawn in the baked pixel font: its 80 by 28 page is uploaded.
         let paused = score()
         renderer.send(try #require(renderer.screen?.button("Pause")), .tap)
         fake_gl_reset()
         frames(seconds: 0.5)
         #expect(score() == paused)
-        #expect(String(cString: fake_gl_log()).contains("glDrawElements("))
+        let pausedLog = String(cString: fake_gl_log())
+        #expect(pausedLog.contains("glDrawElements("))
+        #expect(pausedLog.contains(", 80, 28, 0, "), "the pixel font's page")
 
         // A lost context: the game uploads its textures again.
         renderer.send(try #require(renderer.screen?.button("Resume")), .tap)
