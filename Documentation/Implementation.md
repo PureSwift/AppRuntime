@@ -1897,16 +1897,20 @@ Each of these needs a decision, or is verified only as far as noted:
    built with Embedded Swift, Android's engine over `Typeface`, `Paint`
    and `TextShaper` through swift-java, and the browser's. Sprites' labels
    need it first.
-31. Sprites (`Documentation/Contracts/Sprites.md`), approved as a design:
-   swift-sprite's own API in a guest, its engine running there and
-   drawing on `Surface`. Upstream, done: `SpriteCore`, `SpritePhysics`
-   and `SpriteGraph` building Embedded, for wasm32 among others, and
-   `Physics2D`, Box2D v3 ported to Swift and checked against the C
-   library; `Physics2D`'s benchmark is still to be run. Next:
-   `Packages/Games` with `DynamicSprite` (`SpriteView`, input in scene
-   space, the GLES 2 backend, `BitmapFont.typeface`, sound through
-   `Audio`), atlases and tile maps packed by `build-bundle.sh`, and
-   `examples/ExampleSprites`.
+31. Sprites (`Documentation/Contracts/Sprites.md`), built: swift-sprite's
+   own API in a guest, its engine running there and drawing on `Surface`.
+   Upstream: `SpriteCore`, `SpritePhysics` and `SpriteGraph` building
+   Embedded, for wasm32 among others, `Physics2D`, Box2D v3 ported to
+   Swift and checked against the C library, and the classes
+   `@export(interface)` so an Embedded app can make and subclass nodes
+   (swift-sprite #73). Here: `Packages/Games` with `DynamicSprite`
+   (`SpriteView`, `SpriteInput`, the GLES 2 backend, `SpriteAssets`,
+   `BitmapFont.typeface`, `HostSceneAudio` over `AudioPlayer`),
+   `sprite-bake`, which `guest.py bundle` runs on a `Sprites` folder,
+   and `Examples/ExampleSprites`, run under WasmKit by
+   `ExampleSpritesWasmTests`. Next: the example in `LinkedSlice` and
+   under the Mesa host, sound through `Audio` once it's built,
+   `Physics2D`'s benchmark, and BMFont files.
 32. Scenes (`Documentation/Contracts/Scenes.md`), approved as a design:
    swift-scene's `SceneGraph` in a guest, the same way. Upstream:
    `SceneCore` and `SceneGraph` building Embedded, the renderer moved to
