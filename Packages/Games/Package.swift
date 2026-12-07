@@ -34,6 +34,7 @@ let package = Package(
                 .product(name: "SpriteCore", package: "swift-sprite"),
                 .product(name: "SpriteGraph", package: "swift-sprite"),
                 .product(name: "SpritePhysics", package: "swift-sprite"),
+                .product(name: "SpriteScene", package: "swift-sprite"),
                 .product(name: "SpriteGLSL", package: "swift-sprite"),
                 .product(name: "PNG", package: "swift-png"),
                 "BakedSprites",
@@ -61,6 +62,7 @@ let package = Package(
                 "BakedSprites",
                 .product(name: "SpriteCore", package: "swift-sprite"),
                 .product(name: "SpriteFormats", package: "swift-sprite"),
+                .product(name: "SpriteScene", package: "swift-sprite"),
                 .product(name: "PNG", package: "swift-png"),
             ]
         ),
