@@ -29,6 +29,7 @@ builds and the first provider contracts:
 | Files (§7.9) | done: `DynamicFiles` (the `Files` contract and the guest's `FileManager`), and `HostFiles` in `RuntimeHost`, the contract over POSIX calls for the Darwin and Linux hosts; `examples/ExampleFiles`. The Darwin host registers it on iOS and macOS (DarwinAppRuntime's `DarwinFiles`). Android and the browser need their own host side |
 | Documents (`Contracts/Documents.md`) | done on the guest side, with the shared host side: `DynamicDocuments` (the `Documents` and `DocumentGrant` contracts, the guest's `DocumentPicker`, `Document` and `ContentType`, and the `fileImporter` and `fileExporter` modifiers), grant directories in `HostFiles`, and `RuntimeDocuments` (`HostDocuments`, the contracts over a host's `DocumentPresenter`); the `.userFiles` capability and `documentTypes` in the manifest; `examples/ExampleDocuments`. `Documents` has the system's photo picker too, `open(from: .photoLibrary)` (`Contracts/Photos.md`), which falls back to the file picker for images and videos on a host without one. The Darwin host shows the pickers on iOS and macOS (DarwinAppRuntime's `DarwinDocuments`), and has no photo picker yet; no other host does yet |
 | Media players (`Contracts/MediaPlayer.md`, `Contracts/NowPlaying.md`) | done on the guest side, with the shared host side: `DynamicMedia` (the `MediaPlayback` contract, the guest's observable `MediaPlayer`, the `VideoPlayer` view and node, `AudioPlayer`, and what's playing, its buttons and background playback), and `RuntimeMedia` (`HostMediaPlayback`, the contract over a host's `MediaPlatform` and `MediaEngine`); the `.audio` capability, with `background`; `examples/ExampleMedia`. A file's tags and artwork, read without playing it, and choosing a video's subtitle and audio tracks (`Contracts/MediaFiles.md`): the `MediaMetadata` contract, `MediaTags`, and `HostMediaMetadata` over the platform's `readTags`. The Darwin host plays through `AVPlayer`, shows what's playing and plays on in the background (DarwinAppRuntime's `DarwinMedia`); no other host does yet, and no host reads tags or lists tracks yet |
+| Audio (`Contracts/Audio.md`) | done on the guest side, with the shared host side: `DynamicAudio` (the `AudioOutput`, `Sound`, `Voice` and `AudioStream` contracts, the guest's `AudioEngine` and `PCMStream`, and `PCMBuffer`), and `RuntimeAudio` (`HostAudioOutput`, the contract over a host's `AudioPlatform`); the `.audio` capability. No host plays it yet: DarwinAppRuntime's `AVAudioEngine` and LinuxAppRuntime's SDL3 come next |
 | Text editing (`Contracts/TextEditor.md`) | done on the guest side, with the shared host side: `DynamicText` (the `TextStorage` contract, the guest's observable `TextBuffer`, and the `TextEditor` view and node, for a buffer or a `String` binding), `@FocusState`, `focused` and the keyboard's two modifiers in the frontend, with the `focus` event, and `RuntimeText` (`HostTextStorage`, the contract over a host's `TextPlatform` and `TextEngine`, with `TextCoding`, `TextSearch` and `MemoryTextEngine`); `examples/ExampleText`. The Darwin host holds texts in `UITextView` and `NSTextView`, with its own undo history, and shows them in `TextEditor` nodes (DarwinAppRuntime's `DarwinText`); no other host does yet |
 | Clipboard (`Contracts/Clipboard.md`) | done on the guest side, with the shared host side: `DynamicClipboard` (the `Clipboard` contract and the guest's `Pasteboard`), `textSelection` in the frontend, and `RuntimeClipboard` (`HostClipboard`, the contract over a host's `ClipboardPlatform`, and `MemoryClipboard`); `examples/ExampleClipboard`. The Darwin host copies and pastes through `UIPasteboard` and `NSPasteboard` (DarwinAppRuntime's `DarwinClipboard`); no other host does yet |
 | Secrets and sign-in (`Contracts/Secrets.md`) | done on the guest side, with the shared host side: `DynamicSecrets` (the `Secrets` contract and the guest's `Keychain`) with `RuntimeSecrets` (`HostSecrets`, over a host's `SecretStore`), and `DynamicAuthentication` (the `WebAuthentication` contract and the guest's `WebAuthenticationSession`) with `RuntimeAuthentication` (`HostWebAuthentication`, over a host's `WebAuthenticationPresenter`); the `.secrets` capability and the manifest's `authenticationSchemes`; `examples/ExampleSignIn`. The Darwin host keeps secrets in the Keychain and shows the provider's page with `ASWebAuthenticationSession` (DarwinAppRuntime's `DarwinSecrets` and `DarwinAuthentication`); no other host does yet |
@@ -1252,6 +1253,19 @@ Each of these needs a decision, or is verified only as far as noted:
   against `HostMediaPlayback`, as `App.wasm`, a sealed macOS slice and
   wasm2c output. Both suites also pass on Linux (Swift 6.4.2, arm64, in
   Docker).
+- `DynamicAudioTests`: the audio contracts' keys, signatures and
+  capability, `PCMBuffer`'s little-endian whole frames, and the values
+  of the states and errors.
+- `RuntimeAudioTests`: `HostAudioOutput` over a mixer the test keeps in
+  memory and real files, from the guest's `AudioEngine` and `PCMStream`
+  through `NativeRuntime`: settings passed on, states sent once each, a
+  host with no device, a released engine closing its output, sounds
+  decoded off the main thread and answered on it, each reason a load
+  fails, a cancelled load, arguments clamped, a voice playing to its end
+  after the guest lets it go, a stopped voice, a streaming sound once at
+  a time, the voice limit, `playToEnd`, a stream's format and whole
+  frames, its low queue asking once, an async write waiting for room,
+  and a released stream closing.
 - `DynamicTextTests`: the text contracts' keys and signatures, and the
   guest's `TextBuffer` against a scripted host: what it asks, a first
   text sent once, state following the host's reports, a released buffer,
@@ -1703,8 +1717,11 @@ Each of these needs a decision, or is verified only as far as noted:
 5. `Surface` in the other hosts (`Documentation/Contracts/Graphics.md`):
    the GL context, the frame loop and input. The Darwin host has them
    (DarwinAppRuntime's `DarwinGraphics`).
-6. The `GameController` and `Audio` contracts, which are drafts
-   (`Documentation/Contracts/`).
+6. The `GameController` contract, which is a draft
+   (`Documentation/Contracts/`), and `Audio` in the hosts
+   (`Documentation/Contracts/Audio.md`): `AVAudioEngine` in the Darwin
+   host and SDL3 with GStreamer in the Linux one, then Android and the
+   browser.
 7. `WebContent` in the other hosts (`Documentation/Contracts/WebKit.md`):
    Android's `WebView`, and WPE on Linux (the Darwin host has `WKWebView`), where its child
    processes inside the launcher's sandbox are the open question. Then
