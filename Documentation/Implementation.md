@@ -1907,10 +1907,10 @@ Each of these needs a decision, or is verified only as far as noted:
    (`SpriteView`, `SpriteInput`, the GLES 2 backend, `SpriteAssets`,
    `BitmapFont.typeface`, `HostSceneAudio` over `AudioPlayer`),
    `sprite-bake`, which `guest.py bundle` runs on a `Sprites` folder,
-   and `Examples/ExampleSprites`, run under WasmKit by
-   `ExampleSpritesWasmTests`. Next: the example in `LinkedSlice` and
-   under the Mesa host, sound through `Audio` once it's built,
-   `Physics2D`'s benchmark, and BMFont files.
+   and `Examples/ExampleSprites`, run under WasmKit
+   (`ExampleSpritesWasmTests`), in `LinkedSlice` and on Mesa
+   (`test-gl-mesa.sh --product ExampleSprites`). Next: sound through
+   `Audio` once it's built, `Physics2D`'s benchmark, and BMFont files.
 32. Scenes (`Documentation/Contracts/Scenes.md`), approved as a design:
    swift-scene's `SceneGraph` in a guest, the same way. Upstream:
    `SceneCore` and `SceneGraph` building Embedded, the renderer moved to
