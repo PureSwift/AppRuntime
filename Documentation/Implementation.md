@@ -2026,6 +2026,7 @@ numbers come from swift-sprite's `physics2d-benchmark` (at `-O`, and with
    on the main thread either. `authorizationStatus()` and
    `setProximityMonitoringEnabled(_:)` keep their signatures and never
    wait: a host answers `notDetermined`, or reports proximity monitoring
-   on, until its service has answered. Next: DarwinAppRuntime and
-   LinuxAppRuntime move to them, LinuxDBus loses `callAndWait`, and
-   LinuxLocation moves to PureSwift/DBus's generated GeoClue2 client.
+   on, until its service has answered. Both hosts have moved to them
+   (DarwinAppRuntime #26, LinuxAppRuntime #23): LinuxDBus no longer has
+   `callAndWait`, and LinuxLocation talks to GeoClue through
+   PureSwift/DBus's generated GeoClue2 client.
