@@ -9,15 +9,16 @@ macOS 15 and iOS 18. It depends on AppRuntime by path.
 
 | Target | What |
 |---|---|
-| `DynamicSprite` | `SpriteView`, `SpriteInput`, the GLES 2 backend, `SpriteAssets` (`Texture.named`, `TextureAtlas.named`, tile maps), `BitmapFont.typeface`, `HostSceneAudio` (sound through `Audio`'s `AudioEngine`, with pan); re-exports `SpriteCore`, `SpriteGraph` and `SpritePhysics` |
-| `BakedSprites` | the baked atlas (`.spriteatlas`) and tile-map (`.spritemap`) formats, read in the guest |
+| `DynamicSprite` | `SpriteView`, `SpriteInput`, the GLES 2 backend, `SpriteAssets` (`Texture.named`, `TextureAtlas.named`, tile maps, `BitmapFont.named`), `BitmapFont.typeface`, `HostSceneAudio` (sound through `Audio`'s `AudioEngine`, with pan); re-exports `SpriteCore`, `SpriteGraph` and `SpritePhysics` |
+| `BakedSprites` | the baked atlas (`.spriteatlas`), tile-map (`.spritemap`) and bitmap font (`.spritefont`) formats, read in the guest |
 | `SpriteBaking`, `sprite-bake` | bakes a `Sprites` folder on the build machine, with swift-sprite's `SpriteFormats` |
 | `ExampleSprites` | the example game, in `Examples/ExampleSprites` |
 
 ## Sprites in a bundle
 
 An app's `resources/Sprites` folder may hold `.atlas` folders of PNGs,
-Aseprite and libGDX sheets, Tiled `.tmx` maps and loose PNGs.
+Aseprite and libGDX sheets, Tiled `.tmx` maps, BMFont `.fnt` fonts and
+loose PNGs.
 `Scripts/guest.py bundle` runs `sprite-bake` on it, so the bundle holds
 packed pages, their indexes and the maps' sheets in its place. The app
 loads them once, before it uses them:
@@ -25,7 +26,7 @@ loads them once, before it uses them:
 ```swift
 SpriteAssets.shared.load { result in
     // then Texture.named("ship"), TextureAtlas.named("game"),
-    // SpriteAssets.shared.tileMap(named: "level")
+    // SpriteAssets.shared.tileMap(named: "level"), BitmapFont.named("pixel")
 }
 ```
 
@@ -40,7 +41,9 @@ swift run --package-path Packages/Games sprite-bake Packages/Games/Examples/Exam
 `Examples/ExampleSprites`: a ship dodges falling rocks, moved by the
 arrow keys or a pointer held down on the view. It has a tile-map
 background, a camera that follows, physics contacts, a score in a host
-font, sparks and a sound on each hit. Bundle it for wasm, from the
+font, "PAUSED" in a baked pixel font (swift-sprite's debug font as a
+BMFont, which `PixelFontTests` checks and can write again), sparks and a
+sound on each hit. Bundle it for wasm, from the
 repository's root:
 
 ```bash
