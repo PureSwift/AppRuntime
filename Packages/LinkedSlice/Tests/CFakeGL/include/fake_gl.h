@@ -24,4 +24,7 @@ void fake_gl_reset(void);
 /* A new GL context: rt_gl_context_generation's answer changes. */
 void fake_gl_new_context(void);
 
+/* The function of that name, or null: a lookup for rt_gl_api_load. */
+void *fake_gl_function(const char *name);
+
 #endif /* FAKE_GL_H */
