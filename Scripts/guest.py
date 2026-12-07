@@ -655,6 +655,27 @@ class Compiler:
         return obj
 
 
+# ELF's e_machine for the Linux machines a build runs on.
+ELF_MACHINES = {"x86_64": 62, "aarch64": 183, "arm64": 183}
+
+
+def runs_here(path):
+    """Whether an executable is for this machine.
+
+    A Mac and a Linux container can share a package's `.build` (the
+    repository mounted in Docker), so a plugin built on one sits beside the
+    other's: Mach-O on Darwin, ELF of this machine's architecture elsewhere.
+    """
+    with open(path, "rb") as file:
+        header = file.read(20)
+    if sys.platform == "darwin":
+        return header[:4] in (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
+    if len(header) < 20 or header[:4] != b"\x7fELF":
+        return False
+    machine = struct.unpack("<H" if header[5] == 1 else ">H", header[18:20])[0]
+    return machine == ELF_MACHINES.get(os.uname().machine)
+
+
 def build_plugins(graph, product, macros):
     """Builds the product's macro plugins for the build machine."""
     if not macros and not graph.uses_build_plugins:
@@ -662,8 +683,8 @@ def build_plugins(graph, product, macros):
     run(["swift", "build", "--product", product], cwd=graph.root, quiet=True, environment=HOST_ENVIRONMENT)
     plugins = []
     for macro in macros:
-        candidates = [p for p in (graph.root / ".build").rglob(macro.name) if p.is_file() and os.access(p, os.X_OK)]
-        candidates += [p for p in (graph.root / ".build").rglob(f"{macro.name}-tool") if p.is_file() and os.access(p, os.X_OK)]
+        candidates = [p for name in (macro.name, f"{macro.name}-tool") for p in (graph.root / ".build").rglob(name)
+                      if p.is_file() and os.access(p, os.X_OK) and runs_here(p)]
         if not candidates:
             raise BuildError(f"macro plugin {macro.name} was not built")
         plugins.append((max(candidates, key=lambda p: p.stat().st_mtime), macro.c99name))
