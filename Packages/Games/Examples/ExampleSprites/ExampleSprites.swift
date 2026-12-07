@@ -19,13 +19,14 @@ import SwiftUI
 /// draws with OpenGL ES 2.0 on a surface.
 ///
 /// - Sprites come from `resources/Sprites`, baked by `guest.py bundle` and
-///   loaded before the game starts: an atlas, and a Tiled map as the
-///   background.
+///   loaded before the game starts: an atlas, a Tiled map as the
+///   background, and a BMFont pixel font.
 /// - Rocks are spawned by actions and fall under gravity; physics contacts
 ///   find the ones that hit the ship.
 /// - A hit plays a sound through `HostSceneAudio`, panned toward where it
 ///   happened in the view, and throws sparks.
 /// - The score is a label in a host font, and SwiftUI text beside the view.
+///   "PAUSED" is in the pixel font, which needs no host.
 /// - The camera follows the ship across a map twice the view's width.
 
 // MARK: - Model
@@ -80,6 +81,9 @@ final class SpaceGame: SpriteScene {
     let audio: HostSceneAudio
 
     var scoreLabel: SpriteGraph.Label?
+
+    /// Over the view while the game is paused, in the baked pixel font.
+    var pausedLabel: SpriteGraph.Label?
 
     /// Where rocks fall from, a fixed sequence: the first falls on the
     /// ship where it starts, and the rest across the map.
@@ -143,6 +147,16 @@ final class SpaceGame: SpriteScene {
             camera.addChild(label)
             scoreLabel = label
         }
+
+        // swift-sprite's debug font as a BMFont: 3×5 pixels, drawn 8 times
+        // as large, with nearest filtering.
+        let pixel = BitmapFont.named("pixel")
+        let paused = SpriteGraph.Label(text: "PAUSED", font: pixel, fontSize: pixel.size * 8)
+        paused.verticalAlignmentMode = .center
+        paused.zPosition = 10
+        paused.isHidden = !model.isPaused
+        camera.addChild(paused)
+        pausedLabel = paused
 
         run(.repeatForever(.sequence([
             .run { _ in self.spawnRock() },
@@ -241,6 +255,12 @@ final class SpaceGame: SpriteScene {
     func showScore() {
         scoreLabel?.text = model.score
     }
+
+    /// Shows "PAUSED" while the model says so. A paused view doesn't
+    /// advance the scene, so the view's button calls this.
+    func showPaused() {
+        pausedLabel?.isHidden = !model.isPaused
+    }
 }
 
 // MARK: - Views
@@ -267,6 +287,7 @@ struct ContentView: View {
                     .accessibilityIdentifier("score")
                 Button(model.isPaused ? "Resume" : "Pause") {
                     model.isPaused.toggle()
+                    onSceneActor { game.showPaused() }
                 }
             }
         }
