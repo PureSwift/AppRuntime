@@ -13,7 +13,7 @@ let app = App(
     capabilities: [
         // The Surface contract requires it.
         .graphics(.gles2),
-        // HostSceneAudio plays the hit sound with an AudioPlayer.
+        // HostSceneAudio plays the hit sound through the Audio contract.
         .audio,
     ],
     platforms: [.iOS("18.0"), .macOS("15.0"), .linux]

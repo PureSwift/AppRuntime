@@ -1,8 +1,10 @@
 # Audio
 
-**Status:** built on 2026-12-07: `DynamicAudio` and `RuntimeAudio` here.
-DarwinAppRuntime's `AVAudioEngine` host and LinuxAppRuntime's SDL3 one
-come next; the Android and browser hosts later. It specifies §8.8 of
+**Status:** built on 2026-12-07: `DynamicAudio` and `RuntimeAudio` here,
+DarwinAppRuntime's `AVAudioEngine` host (`DarwinAudio`) and
+LinuxAppRuntime's SDL3 one (`LinuxAudio`); the Android and browser hosts
+later. Sprites play their sound through it (`HostSceneAudio`,
+`Sprites.md`). It specifies §8.8 of
 `DynamicRuntime.md`. What changed from the draft while building is at the
 end.
 

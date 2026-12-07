@@ -190,9 +190,12 @@ debug font need no host.
 ### Sound
 
 `HostSceneAudio`, set as the scene's `audioOutput`, plays the scene's
-`AudioNode`s and sound actions from files in the bundle, through `Audio`
-(`Audio.md`), or `DynamicMedia`'s `AudioPlayer` until `Audio` is built.
-Positional sound pans by the listener's position.
+`AudioNode`s and sound actions from files in the bundle through `Audio`
+(`Audio.md`): one `AudioEngine`, each file loaded once and kept, and a
+voice for each start of a node, which plays once its file has loaded.
+Volume, pan and rate follow the node each frame; positional sound gets
+quieter with distance and pans by its place beside the listener. Without
+the host's audio it's silent.
 
 ### Assets
 
@@ -403,7 +406,10 @@ folder, a tile sheet and a Tiled `.tmx`, baked as it's bundled
   `SpriteInput`'s state; `SpriteView`'s frames over a stand-in surface;
   baked atlases and tile maps read back equal to what `SpriteFormats`
   decodes, and damaged ones refused; `HostSceneAudio` over stand-in
-  sounds; `BitmapFont.typeface` over a stand-in `FontFace`.
+  sounds, and through a real `AudioEngine` and `RuntimeAudio` over a
+  recording platform: a start before its file loads, a file loaded once,
+  volume, pan and rate following the node, endings, loops, pausing,
+  restarting, leaving before the load, and a file that doesn't load; `BitmapFont.typeface` over a stand-in `FontFace`.
 - **`ExampleSpritesTests`:** the game itself on the host, its sprites
   baked from the example's folder, a stand-in font and stand-in sounds:
   the first rock hits the ship (a sound, sparks, the label's text), the
@@ -413,7 +419,8 @@ folder, a tile sheet and a Tiled `.tmx`, baked as it's bundled
   App.wasm under WasmKit, its GL calls going through the GL shim to the
   same recording GL. The sprites load from the bundle, the first frame
   uploads the atlas, the map's sheet and the font's atlas and draws, the
-  first rock's hit plays `Sounds/hit.wav` through the media host, a held
+  first rock's hit loads `Sounds/hit.wav` through the audio host and
+  plays one voice of it, with a pan, a held
   pointer dodges, pausing keeps the score and still draws, and a lost
   context uploads the textures again.
 
@@ -449,9 +456,8 @@ On 2026-12-06:
    down (`isPressed(_:)`, `pointers`, as `ScenePointer`s in scene space)
    and calls `onPointer` and `onKey`. `.onScenePointer` and
    `.onSceneKey` set them.
-4. **Sound is `DynamicMedia`'s `AudioPlayer`,** one a voice, since
-   `Audio` isn't built. It has no pan, so positional sound only gets
-   quieter with distance.
+4. **Sound is `Audio`'s `AudioEngine`,** not a player per node: each
+   file is loaded once, and each start of a node is a voice, with pan.
 5. **The baked formats** are `BakedSprites`' own: `<name>.spriteatlas`
    beside its pages, and `<name>.spritemap` beside its sheets, little
    endian, with a magic and a version, read by a bounds-checked reader.

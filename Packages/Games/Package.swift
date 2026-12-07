@@ -41,7 +41,7 @@ let package = Package(
                 .product(name: "DynamicGraphics", package: "AppRuntime"),
                 .product(name: "DynamicSwiftUI", package: "AppRuntime"),
                 .product(name: "DynamicFiles", package: "AppRuntime"),
-                .product(name: "DynamicMedia", package: "AppRuntime"),
+                .product(name: "DynamicAudio", package: "AppRuntime"),
                 .product(name: "DynamicFonts", package: "AppRuntime"),
             ]
         ),
@@ -98,6 +98,9 @@ let package = Package(
                 .product(name: "SpriteFormats", package: "swift-sprite"),
                 .product(name: "DynamicGraphics", package: "AppRuntime"),
                 .product(name: "DynamicSwiftUI", package: "AppRuntime"),
+                .product(name: "DynamicAudio", package: "AppRuntime"),
+                // The audio host, over a platform the tests stand in for.
+                .product(name: "RuntimeAudio", package: "AppRuntime"),
                 // The runtime's rt_* functions, which a host gives a slice.
                 .product(name: "RuntimeNative", package: "AppRuntime"),
             ],

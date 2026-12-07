@@ -68,6 +68,8 @@ let package = Package(
                 .product(name: "RuntimeCamera", package: "AppRuntime"),
                 .product(name: "DynamicMedia", package: "AppRuntime"),
                 .product(name: "RuntimeMedia", package: "AppRuntime"),
+                .product(name: "DynamicAudio", package: "AppRuntime"),
+                .product(name: "RuntimeAudio", package: "AppRuntime"),
                 .product(name: "DynamicMapKit", package: "AppRuntime"),
                 .product(name: "RuntimeMaps", package: "AppRuntime"),
                 .product(name: "DynamicDrawing", package: "AppRuntime"),

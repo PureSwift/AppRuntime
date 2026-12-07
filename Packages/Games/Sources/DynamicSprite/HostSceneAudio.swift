@@ -3,11 +3,12 @@
 //  DynamicSprite
 //
 
-import DynamicMedia
+import DynamicAudio
+import DynamicFiles
 import SpriteGraph
 
-/// Plays a scene's audio nodes with the host's `AudioPlayer`, one player a
-/// node: set it as the scene's `audioOutput`, and keep it.
+/// Plays a scene's audio nodes through the host's `AudioEngine`: set it as
+/// the scene's `audioOutput`, and keep it.
 ///
 /// ```swift
 /// let audio = HostSceneAudio()
@@ -15,29 +16,37 @@ import SpriteGraph
 /// scene.addChild(AudioNode(fileNamed: "Sounds/theme.mp3"))
 /// ```
 ///
-/// - A node's file name is a path in the app's bundle (`.resource`).
-/// - A node's player is made the first time it plays, and goes when the
-///   node leaves the scene.
-/// - Volume, after the scene's distance falloff, and playback rate follow
-///   the node each frame. A node that doesn't loop plays once each time
-///   it's started, and the scene hears when it ends.
-/// - There's no stereo pan: `AudioPlayer` has none, so positional sound
-///   only gets quieter with distance.
+/// - A node's file name is a path in the app's bundle (`.bundle`). Each
+///   file is loaded once, the first time a node plays it, and kept; a
+///   start before it has loaded plays once it has.
+/// - Each start of a node is a voice of its own, stopped when the node
+///   stops or leaves the scene.
+/// - Volume, after the scene's distance falloff, stereo pan, from the
+///   node's `stereoPan` and its place beside the listener, and playback
+///   rate follow the node each frame. A node that doesn't loop plays once
+///   each time it's started, and the scene hears when it ends.
+/// - Without the host's audio (no `audio` capability, or a host without
+///   the contract) it's silent.
 public final class HostSceneAudio: SceneAudioOutput {
 
-    /// What a voice plays through: an `AudioPlayer`, or a stand-in.
+    /// What a node plays through: the engine's voices, or a stand-in.
     public protocol Sound: AnyObject {
 
         var volume: Float { get set }
 
+        /// From −1, left, to 1, right.
+        var pan: Float { get set }
+
         var rate: Float { get set }
 
-        /// As `AudioPlayer`'s: 0 plays once, negative until stopped.
+        /// 0 plays once, negative until stopped.
         var numberOfLoops: Int { get set }
 
-        /// Called when it plays to its end, loops included.
+        /// Called when it plays to its end, loops included; not when it's
+        /// stopped.
         var onFinish: (() -> Void)? { get set }
 
+        /// Starts it, or resumes it after `pause()`.
         func play()
 
         func pause()
@@ -70,9 +79,10 @@ public final class HostSceneAudio: SceneAudioOutput {
 
     private let endings = Endings()
 
-    /// Plays files from the app's bundle.
-    public convenience init() {
-        self.init { fileName in PlayerSound(AudioPlayer(.resource(fileName))) }
+    /// Plays files from the app's bundle through `engine`.
+    public convenience init(engine: AudioEngine = .shared) {
+        let library = SoundLibrary(engine: engine)
+        self.init { fileName in EngineSound(fileName, library: library) }
     }
 
     /// - Parameter makeSound: Makes what plays a node's file, the first
@@ -81,7 +91,7 @@ public final class HostSceneAudio: SceneAudioOutput {
         self.makeSound = makeSound
     }
 
-    /// The number of players it holds.
+    /// The number of nodes it holds sounds for.
     public var playerCount: Int { voices.count }
 
     public func hasFinished(_ voice: AudioVoice) -> Bool {
@@ -107,6 +117,7 @@ public final class HostSceneAudio: SceneAudioOutput {
             guard var voice = voices[audio.id] ?? newVoice(for: audio) else { continue }
             let sound = voice.sound
             sound.volume = audio.gain
+            sound.pan = audio.pan
             sound.rate = audio.playbackRate
             switch audio.state {
             case .playing:
@@ -148,58 +159,137 @@ public final class HostSceneAudio: SceneAudioOutput {
     }
 }
 
-/// An `AudioPlayer` as a voice's sound. Its delegate holds the callback
-/// and not the player, so nothing holds the player in a cycle: it goes
-/// with the voice, and stops then.
-final class PlayerSound: HostSceneAudio.Sound {
+/// The files a scene's sounds play, each loaded once through the engine
+/// and kept. Embedded Swift has no weak references: a load holds the
+/// library until it's answered.
+final class SoundLibrary {
 
-    let player: AudioPlayer
-
-    private let ending = Ending()
-
-    var onFinish: (() -> Void)? {
-        get { ending.onFinish }
-        set { ending.onFinish = newValue }
+    private enum Entry {
+        case loading([(any DynamicAudio.Sound) -> Void])
+        case loaded(any DynamicAudio.Sound)
+        case failed
     }
 
-    init(_ player: AudioPlayer) {
-        self.player = player
-        player.delegate = ending
+    let engine: AudioEngine
+
+    private var entries: [String: Entry] = [:]
+
+    init(engine: AudioEngine) {
+        self.engine = engine
     }
 
-    var volume: Float {
-        get { player.volume }
-        set { player.volume = newValue }
+    /// Calls `ready` with the file's sound once it has loaded, at once if it
+    /// has; never if it can't load.
+    func sound(_ fileName: String, _ ready: @escaping (any DynamicAudio.Sound) -> Void) {
+        switch entries[fileName] {
+        case .loaded(let sound):
+            ready(sound)
+        case .failed:
+            break
+        case .loading(var waiting):
+            waiting.append(ready)
+            entries[fileName] = .loading(waiting)
+        case nil:
+            entries[fileName] = .loading([ready])
+            engine.load(.bundle / fileName) { result in
+                guard case .loading(let waiting) = self.entries[fileName] else { return }
+                switch result {
+                case .success(let sound):
+                    self.entries[fileName] = .loaded(sound)
+                    for ready in waiting {
+                        ready(sound)
+                    }
+                case .failure:
+                    self.entries[fileName] = .failed
+                }
+            }
+        }
+    }
+}
+
+/// A node's sound through the engine: a voice for each start, played once
+/// the file has loaded.
+final class EngineSound: HostSceneAudio.Sound {
+
+    let fileName: String
+
+    private let library: SoundLibrary
+
+    private var voice: (any Voice)?
+
+    /// Counts starts, so a voice that ends after another started is
+    /// ignored.
+    private var start = 0
+
+    /// Whether a start waits for the file.
+    private var waiting = false
+
+    private var paused = false
+
+    var onFinish: (() -> Void)?
+
+    var volume: Float = 1 {
+        didSet { voice?.setVolume(volume) }
     }
 
-    var rate: Float {
-        get { player.rate }
-        set { player.rate = newValue }
+    var pan: Float = 0 {
+        didSet { voice?.setPan(pan) }
     }
 
-    var numberOfLoops: Int {
-        get { player.numberOfLoops }
-        set { player.numberOfLoops = newValue }
+    var rate: Float = 1 {
+        didSet { voice?.setRate(rate) }
+    }
+
+    var numberOfLoops = 0
+
+    init(_ fileName: String, library: SoundLibrary) {
+        self.fileName = fileName
+        self.library = library
     }
 
     func play() {
-        player.play()
+        if let voice, paused {
+            paused = false
+            voice.setPaused(false)
+            return
+        }
+        guard voice == nil, !waiting else { return }
+        paused = false
+        waiting = true
+        start += 1
+        let start = self.start
+        library.sound(fileName) { sound in
+            guard self.waiting, self.start == start else { return }
+            self.waiting = false
+            self.begin(sound, start: start)
+        }
+    }
+
+    private func begin(_ sound: any DynamicAudio.Sound, start: Int) {
+        voice = library.engine.play(sound, volume: volume, pan: pan, rate: rate, loops: numberOfLoops) {
+            guard self.start == start else { return }
+            self.voice = nil
+            self.onFinish?()
+        }
     }
 
     func pause() {
-        player.pause()
+        guard let voice, !paused else {
+            // A start still waiting for its file doesn't play.
+            waiting = false
+            return
+        }
+        paused = true
+        voice.setPaused(true)
     }
 
     func stop() {
-        player.stop()
-    }
-
-    private final class Ending: AudioPlayerDelegate {
-
-        var onFinish: (() -> Void)?
-
-        func audioPlayerDidFinishPlaying(_ player: AudioPlayer, successfully flag: Bool) {
-            onFinish?()
-        }
+        waiting = false
+        paused = false
+        // Its ending is no ending: the next start is a new one.
+        start += 1
+        let stopped = voice
+        voice = nil
+        stopped?.stop()
     }
 }

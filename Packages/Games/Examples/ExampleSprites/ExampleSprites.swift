@@ -23,7 +23,8 @@ import SwiftUI
 ///   background.
 /// - Rocks are spawned by actions and fall under gravity; physics contacts
 ///   find the ones that hit the ship.
-/// - A hit plays a sound through `HostSceneAudio` and throws sparks.
+/// - A hit plays a sound through `HostSceneAudio`, panned toward where it
+///   happened in the view, and throws sparks.
 /// - The score is a label in a host font, and SwiftUI text beside the view.
 /// - The camera follows the ship across a map twice the view's width.
 
@@ -130,6 +131,8 @@ final class SpaceGame: SpriteScene {
         let camera = Camera()
         addChild(camera)
         self.camera = camera
+        // Sounds pan by where they are in the view.
+        listener = camera
         followShip()
 
         if let face = Typeface.system(size: 14, weight: .bold, scale: 2) {
@@ -210,7 +213,9 @@ final class SpaceGame: SpriteScene {
         sparks(at: rock.position)
 
         let sound = AudioNode(fileNamed: "Sounds/hit.wav")
-        sound.isPositional = false
+        sound.position = rock.position
+        // Panned by its place across the view, and no quieter for it.
+        sound.referenceDistance = Self.worldSize.x
         sound.autoplayLooped = false
         world.addChild(sound)
         sound.play()

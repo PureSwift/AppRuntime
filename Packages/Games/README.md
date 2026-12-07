@@ -9,7 +9,7 @@ macOS 15 and iOS 18. It depends on AppRuntime by path.
 
 | Target | What |
 |---|---|
-| `DynamicSprite` | `SpriteView`, `SpriteInput`, the GLES 2 backend, `SpriteAssets` (`Texture.named`, `TextureAtlas.named`, tile maps), `BitmapFont.typeface`, `HostSceneAudio`; re-exports `SpriteCore`, `SpriteGraph` and `SpritePhysics` |
+| `DynamicSprite` | `SpriteView`, `SpriteInput`, the GLES 2 backend, `SpriteAssets` (`Texture.named`, `TextureAtlas.named`, tile maps), `BitmapFont.typeface`, `HostSceneAudio` (sound through `Audio`'s `AudioEngine`, with pan); re-exports `SpriteCore`, `SpriteGraph` and `SpritePhysics` |
 | `BakedSprites` | the baked atlas (`.spriteatlas`) and tile-map (`.spritemap`) formats, read in the guest |
 | `SpriteBaking`, `sprite-bake` | bakes a `Sprites` folder on the build machine, with swift-sprite's `SpriteFormats` |
 | `ExampleSprites` | the example game, in `Examples/ExampleSprites` |
