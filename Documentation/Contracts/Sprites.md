@@ -184,8 +184,10 @@ swift-sprite, as `SpriteText`'s `RasterizedFont` adapts FreeType:
   pixels it's drawn at.
 
 Fonts in the bundle's `Fonts` folder are the host's to register
-(`Fonts.md`). Bitmap fonts the app ships (BMFont) and swift-sprite's
-debug font need no host.
+(`Fonts.md`). Bitmap fonts the app ships and swift-sprite's debug font
+need no host. A BMFont `.fnt` (text, XML or binary) in the `Sprites`
+folder is baked with the sprites, its pages into one image, and
+`BitmapFont.named("name")` gives it once they're loaded.
 
 ### Sound
 
@@ -463,11 +465,13 @@ On 2026-12-06:
 4. **Sound is `Audio`'s `AudioEngine`,** not a player per node: each
    file is loaded once, and each start of a node is a voice, with pan.
 5. **The baked formats** are `BakedSprites`' own: `<name>.spriteatlas`
-   beside its pages, and `<name>.spritemap` beside its sheets, little
-   endian, with a magic and a version, read by a bounds-checked reader.
+   beside its pages, `<name>.spritemap` beside its sheets, and
+   `<name>.spritefont` beside `<name>.font.png`, little endian, with a
+   magic and a version, read by a bounds-checked reader.
    swift-binary-parsing's fork doesn't build Embedded yet (`Scenes.md`).
    `guest.py bundle` runs `sprite-bake` on a `Sprites` folder. BMFont
-   files are later: host fonts cover text.
+   files are read with swift-sprite's `SpriteFormats` as they're baked;
+   fonts packed in colour channels aren't read.
 6. **The scene is built on the main actor.** Hosted builds keep
    `SpriteGraph`'s nodes on it and an Embedded build has no actors, so
    `onSceneActor { }` makes a scene from a SwiftUI `App`'s `init` in
