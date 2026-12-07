@@ -417,10 +417,19 @@ folder, a tile sheet and a Tiled `.tmx`, baked as it's bundled
   pointer dodges, pausing keeps the score and still draws, and a lost
   context uploads the textures again.
 
-Not yet: the sealed slice and wasm2c (`Packages/LinkedSlice`) and the
-Mesa host (`test-gl-mesa.sh`), which run `ExampleGL` alone. The game
-needs files, fonts and media there, and the Mesa host has only the
-`Surface` contract.
+- **`LinkedExampleSpritesTests`** (`Packages/LinkedSlice`, with
+  `APPRUNTIME_LINKED_PRODUCT=ExampleSprites` and
+  `APPRUNTIME_LINKED_PACKAGE=Packages/Games`): the same game and checks,
+  linked into a host as its sealed macOS slice or its App.wasm through
+  wasm2c.
+- **The Mesa host** (`Scripts/test-gl-mesa.sh --product ExampleSprites`):
+  the game drawn by Mesa's software renderer, from its Linux slice, its
+  App.wasm as a Linux slice and its App.wasm compiled in through wasm2c,
+  which must draw the same pixels. `gl-mesa-host.c` reads the bundle's
+  files for it and has no fonts, so the label isn't drawn. The ship, the
+  map's stars and the rocks must be there, the first rock gone after it
+  hits, and everything drawn again in a new context; the frame two
+  seconds in must match `Scripts/hosts/ExampleSprites-frame2.png`.
 
 ## Changed while building
 
