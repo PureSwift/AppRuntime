@@ -33,7 +33,12 @@ import PackageDescription
 ///   `ExampleDefaults`, whose settings are kept in a real file,
 ///   `ExampleModel`, whose store is CoreModel's in-memory backend, or
 ///   `ExampleGL`, which draws: the test host's GL is `CFakeGL`, which
-///   writes down what it's asked.
+///   writes down what it's asked, or
+///   `ExampleSprites`, a game that draws into the same GL, reads its baked
+///   sprites from its bundle, and plays a sound through players the test
+///   keeps. Its package is `Packages/Games`.
+/// - `APPRUNTIME_LINKED_PACKAGE`: the package the product is in, from the
+///   repository's root: `.` (the default), or `Packages/Games`.
 /// - `APPRUNTIME_LINKED_ENGINE`:
 ///   - `slice` (the default): the sealed macOS slice, from
 ///     `Scripts/guest.py slice --product <product> --target macos`;
@@ -47,8 +52,9 @@ import PackageDescription
 let environment = ProcessInfo.processInfo.environment
 let product = environment["APPRUNTIME_LINKED_PRODUCT"] ?? "ExampleApp"
 let engine = environment["APPRUNTIME_LINKED_ENGINE"] ?? "slice"
+let productPackage = environment["APPRUNTIME_LINKED_PACKAGE"] ?? "."
 let library = URL(fileURLWithPath: Context.packageDirectory)
-    .appendingPathComponent("../../.build/guest/\(product)/\(engine == "wasm2c" ? "wasm2c" : "macos")/libapp.a")
+    .appendingPathComponent("../../\(productPackage)/.build/guest/\(product)/\(engine == "wasm2c" ? "wasm2c" : "macos")/libapp.a")
     .standardizedFileURL.path
 let linked = FileManager.default.fileExists(atPath: library)
 
@@ -104,6 +110,7 @@ let package = Package(
                 .product(name: "DynamicMapKit", package: "AppRuntime"),
                 .product(name: "RuntimeMaps", package: "AppRuntime"),
                 .product(name: "DynamicDrawing", package: "AppRuntime"),
+                .product(name: "DynamicFonts", package: "AppRuntime"),
                 .product(name: "RuntimeDrawing", package: "AppRuntime"),
                 .product(name: "DynamicDefaults", package: "AppRuntime"),
                 .product(name: "DynamicCoreModel", package: "AppRuntime"),
