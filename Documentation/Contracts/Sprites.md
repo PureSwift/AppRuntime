@@ -50,9 +50,10 @@ plays). It has no contract of its own.
   points are where AppRuntime plugs in: `SpriteRenderBackend` for
   drawing, `TextShaper` and `BitmapFont` for text, `SceneAudioOutput` for
   sound. No wrapper layer to keep in step, and one object per node.
-- **swift-sprite builds Embedded.** `SpriteMath`, `SpriteCore`,
-  `Physics2D`, `SpritePhysics` and `SpriteGraph` build with Embedded
-  Swift for wasm32, Linux and bare metal, checked in its CI
+- **swift-sprite builds Embedded.** `SpriteCore`, `Physics2D`,
+  `SpritePhysics` and `SpriteGraph`, over swift-math's `SwiftMath`,
+  build with Embedded Swift for wasm32, Linux and bare metal, checked in
+  its CI
   ([What swift-sprite needs](#what-swift-sprite-needs)).
 - **GL ES 2.0 under WebGL 1 rules** is the one graphics API every host
   has, because `Surface` needs it. swift-sprite's renderers are SDL's GPU
@@ -295,9 +296,11 @@ swift-sprite does on its current platforms. All are done:
    swift-sprite #61 to #64.
 2. **`SpriteCore`, `SpritePhysics` and `SpriteGraph` build Embedded**
    (#60, #65, #67), with `SpriteMath`'s elementary functions (#59) in
-   place of the C library's. `Scripts/build-embedded.sh` builds them, and
-   CI runs it, for wasm32, Linux and armv7 and x86_64 bare metal (#66,
-   #68).
+   place of the C library's. Those moved to their own package,
+   [swift-math](https://github.com/PureSwift/swift-math)'s `SwiftMath`
+   (#79), which swift-scene uses as well. `Scripts/build-embedded.sh`
+   builds them, and CI runs it, for wasm32, Linux and armv7 and x86_64
+   bare metal (#66, #68).
    - **The main actor:** Embedded Swift has none, so `SpriteGraph` no
      longer writes `@MainActor`: it's the module's default isolation
      (`.defaultIsolation(MainActor.self)`), which other builds keep and
