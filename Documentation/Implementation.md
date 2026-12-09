@@ -2026,6 +2026,17 @@ numbers come from swift-sprite's `physics2d-benchmark` (at `-O`, and with
    - **swift-binary-parsing:** `BinaryParsing` itself already builds
      with the Embedded wasm SDK, in debug and release; PureSwift's fork
      #1 adds the CI job.
+   - **Done upstream, after:** `Node.addChildren` with the builder and a
+     public `OrbitCamera` in `SceneGraph` (swift-scene #83). The renderer
+     moved out of `SceneSDL` into `SceneGL`, which takes a GL procedure
+     loader (#85), and draws on OpenGL ES 2.0 (#87): `GLDialect`, GLSL ES
+     1.00 through a compatibility header, attributes set at each draw,
+     16-bit indices where OES_element_index_uint is missing, and no
+     post-processing, reflections, backgrounds, shader modifiers or MSAA
+     there. Its tests compare ES 2.0 frames with OpenGL 3.3's under Mesa
+     in Linux CI. `SceneArchive` and `scene-convert --baked` write and
+     read the baked form, Embedded, with BinaryParsing (#88); textures go
+     beside it in `<name>_textures/`. Left upstream: `Physics3D`.
 33. Queries that answer later: `NFCReader.availability(_:)` and
    `LocationManager.isLocationServicesEnabled(_:)` answer through
    `NFCAvailabilityCallback` and `LocationServicesCallback` instead of
