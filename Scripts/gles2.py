@@ -8,7 +8,7 @@ API, and what's generated from it.
 
 - Sources/CGLES2/include/gles2.h: what a guest imports. On wasm32 each
   function is an import from module "env.gl"; natively it's the platform's
-  own `gl*` symbol.
+  own `gl*` symbol. `rt_gles2_function` finds each by name.
 - Sources/CRuntimeGL/include/gl_shim.h, Sources/CRuntimeGL/gl_shim.c: the
   host's side of the wasm imports. Each function turns guest offsets into
   bounds-checked pointers and calls GL, and applies the WebGL rules that
@@ -711,7 +711,35 @@ def guest_header():
                  "/* ------------------------------------------------------------------------- */\n\n")
     for function in functions():
         lines.append(f"RT_GL_IMPORT({function.name}) {function.prototype};\n")
+    lines.append(guest_lookup())
     lines.append(GUEST_END)
+    return "".join(lines)
+
+
+def guest_lookup():
+    """rt_gles2_function: each function by name, for a renderer that loads GL
+    through a context's procedure lookup, as swift-scene's SceneGL does.
+
+    It's static inline, so only a module that calls it refers to every
+    function: code that links CGLES2 without drawing (tests, tools) needs no
+    GL library. Freestanding, so it compares names itself.
+    """
+    lines = ["\n/* ------------------------------------------------------------------------- */\n"
+             "/* Lookup                                                                     */\n"
+             "/* ------------------------------------------------------------------------- */\n\n"
+             "static inline int rt_gles2_name_is(const char *name, const char *candidate) {\n"
+             "    while (*name != 0 && *name == *candidate) {\n"
+             "        name++;\n"
+             "        candidate++;\n"
+             "    }\n"
+             "    return *name == *candidate;\n"
+             "}\n\n"
+             "/* The function of that name, as a context's GetProcAddress gives it, or\n"
+             " * null: a guest's own imports on wasm32, the platform's symbols natively. */\n"
+             "static inline void *rt_gles2_function(const char *name) {\n"]
+    for function in functions():
+        lines.append(f'    if (rt_gles2_name_is(name, "{function.name}")) return (void *){function.name};\n')
+    lines.append("    return NULL;\n}\n")
     return "".join(lines)
 
 
