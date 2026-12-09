@@ -2016,6 +2016,16 @@ numbers come from swift-sprite's `physics2d-benchmark` (at `-O`, and with
    Embedded under the Swift SDK); `Physics3D` after `Physics2D`. Then
    `DynamicScene` (`SceneView`, rays and hits, the orbit camera, the GLES 2
    backend) and `examples/ExampleScene`.
+   - **Done upstream:** `SceneCore`, `SceneGraph` and `ScenePhysics`
+     build Embedded (swift-scene #80), for Linux, x86_64 bare metal and
+     wasm32, checked by `Tools/build-embedded.sh` in CI. Their
+     elementary functions come from swift-math's `SwiftMath` in Embedded
+     builds, which swift-sprite moved to as well (swift-sprite #79);
+     `Node.parent` is a `NodeLink` there, as in `SpriteGraph`.
+     `ScenePhysics` is empty in a guest until `Physics3D`.
+   - **swift-binary-parsing:** `BinaryParsing` itself already builds
+     with the Embedded wasm SDK, in debug and release; PureSwift's fork
+     #1 adds the CI job.
 33. Queries that answer later: `NFCReader.availability(_:)` and
    `LocationManager.isLocationServicesEnabled(_:)` answer through
    `NFCAvailabilityCallback` and `LocationServicesCallback` instead of
