@@ -37,9 +37,10 @@ x86_64-unknown-none-elf (macOS toolchains) or x86_64-unknown-linux-gnu
 
 Limitations: target settings from Package.swift (defines, unsafe flags,
 platform-conditional dependencies) are not read, apart from dependencies
-gated on a trait that isn't enabled by default, which are left out; every
-target is compiled as an
-Embedded Swift library with the settings below.
+gated on a trait that isn't enabled by default, which are left out, and
+experimental features a target enables unconditionally, which are passed
+on; every target is compiled as an Embedded Swift library with the
+settings below.
 """
 
 import argparse
@@ -375,6 +376,7 @@ class Target:
         self.product_dependencies = description.get("product_dependencies", [])
         self.package_path = Path(package_path)
         self.traits = []
+        self.experimental_features = []
 
 
 # Default traits guest builds leave off. swift-embedded-foundation's
@@ -440,6 +442,25 @@ def enabled_trait_dependencies(manifest, enabled):
     return gated
 
 
+def experimental_features(manifest):
+    """The experimental features each target enables without a condition,
+    as `.enableExperimentalFeature("Lifetimes")` does for BinaryParsing.
+
+    Embedded is left out: every guest target is compiled with it. A feature
+    enabled only on some platforms or configurations is left out too, since
+    a guest is none of the platforms SwiftPM names.
+    """
+    features = {}
+    for target in manifest.get("targets", []):
+        for setting in target.get("settings", []):
+            if setting.get("tool") != "swift" or setting.get("condition"):
+                continue
+            feature = setting.get("kind", {}).get("enableExperimentalFeature", {}).get("_0")
+            if feature and feature != "Embedded":
+                features.setdefault(target["name"], []).append(feature)
+    return features
+
+
 class PackageGraph:
 
     def __init__(self, root):
@@ -486,10 +507,12 @@ class PackageGraph:
         disabled = disabled_trait_dependencies(manifest, enabled)
         traits = sorted(enabled)
         gated = enabled_trait_dependencies(manifest, enabled)
+        features = experimental_features(manifest)
         target_names = {target["name"] for target in description["targets"]}
         for target in description["targets"]:
             model = Target(path, target)
             model.traits = traits
+            model.experimental_features = features.get(model.name, [])
             excluded = disabled.get(model.name, set())
             model.target_dependencies = [d for d in model.target_dependencies if d not in excluded]
             model.product_dependencies = [d for d in model.product_dependencies if d not in excluded]
@@ -651,6 +674,8 @@ class Compiler:
         flags += ["-package-name", target.package_path.name.lower()]
         for trait in target.traits:
             flags += ["-D", trait]
+        for feature in target.experimental_features:
+            flags += ["-enable-experimental-feature", feature]
         for include, module_map in module_maps:
             flags += ["-Xcc", f"-I{include}", "-Xcc", f"-fmodule-map-file={module_map}"]
         for plugin, module in plugins:

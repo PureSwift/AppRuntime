@@ -1,5 +1,6 @@
 import Testing
 import CFakeGL
+import FakeGLAccess
 import DynamicGraphics
 import SpriteCore
 import SpriteGraph
@@ -25,8 +26,8 @@ final class TestSurface: Surface {
 }
 
 /// Everything that draws through the fake GL, one test at a time: its log
-/// is global.
-@Suite(.serialized) struct FakeGLTests {
+/// is global, and DynamicScene's tests draw through it too.
+@Suite(.serialized, .fakeGL) struct FakeGLTests {
 
     /// A frame of one quad, textured with `texture`.
     static func quad(_ texture: TextureID, shader: SpriteShader = .standard, blendMode: BlendMode = .alpha) -> SpriteFrame {

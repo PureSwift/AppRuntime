@@ -818,6 +818,164 @@ RT_GL_IMPORT(glVertexAttrib4fv) void glVertexAttrib4fv(GLuint index, const GLflo
 RT_GL_IMPORT(glVertexAttribPointer) void glVertexAttribPointer(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer);
 RT_GL_IMPORT(glViewport) void glViewport(GLint x, GLint y, GLsizei width, GLsizei height);
 
+/* ------------------------------------------------------------------------- */
+/* Lookup                                                                     */
+/* ------------------------------------------------------------------------- */
+
+static inline int rt_gles2_name_is(const char *name, const char *candidate) {
+    while (*name != 0 && *name == *candidate) {
+        name++;
+        candidate++;
+    }
+    return *name == *candidate;
+}
+
+/* The function of that name, as a context's GetProcAddress gives it, or
+ * null: a guest's own imports on wasm32, the platform's symbols natively. */
+static inline void *rt_gles2_function(const char *name) {
+    if (rt_gles2_name_is(name, "glActiveTexture")) return (void *)glActiveTexture;
+    if (rt_gles2_name_is(name, "glAttachShader")) return (void *)glAttachShader;
+    if (rt_gles2_name_is(name, "glBindAttribLocation")) return (void *)glBindAttribLocation;
+    if (rt_gles2_name_is(name, "glBindBuffer")) return (void *)glBindBuffer;
+    if (rt_gles2_name_is(name, "glBindFramebuffer")) return (void *)glBindFramebuffer;
+    if (rt_gles2_name_is(name, "glBindRenderbuffer")) return (void *)glBindRenderbuffer;
+    if (rt_gles2_name_is(name, "glBindTexture")) return (void *)glBindTexture;
+    if (rt_gles2_name_is(name, "glBlendColor")) return (void *)glBlendColor;
+    if (rt_gles2_name_is(name, "glBlendEquation")) return (void *)glBlendEquation;
+    if (rt_gles2_name_is(name, "glBlendEquationSeparate")) return (void *)glBlendEquationSeparate;
+    if (rt_gles2_name_is(name, "glBlendFunc")) return (void *)glBlendFunc;
+    if (rt_gles2_name_is(name, "glBlendFuncSeparate")) return (void *)glBlendFuncSeparate;
+    if (rt_gles2_name_is(name, "glBufferData")) return (void *)glBufferData;
+    if (rt_gles2_name_is(name, "glBufferSubData")) return (void *)glBufferSubData;
+    if (rt_gles2_name_is(name, "glCheckFramebufferStatus")) return (void *)glCheckFramebufferStatus;
+    if (rt_gles2_name_is(name, "glClear")) return (void *)glClear;
+    if (rt_gles2_name_is(name, "glClearColor")) return (void *)glClearColor;
+    if (rt_gles2_name_is(name, "glClearDepthf")) return (void *)glClearDepthf;
+    if (rt_gles2_name_is(name, "glClearStencil")) return (void *)glClearStencil;
+    if (rt_gles2_name_is(name, "glColorMask")) return (void *)glColorMask;
+    if (rt_gles2_name_is(name, "glCompileShader")) return (void *)glCompileShader;
+    if (rt_gles2_name_is(name, "glCompressedTexImage2D")) return (void *)glCompressedTexImage2D;
+    if (rt_gles2_name_is(name, "glCompressedTexSubImage2D")) return (void *)glCompressedTexSubImage2D;
+    if (rt_gles2_name_is(name, "glCopyTexImage2D")) return (void *)glCopyTexImage2D;
+    if (rt_gles2_name_is(name, "glCopyTexSubImage2D")) return (void *)glCopyTexSubImage2D;
+    if (rt_gles2_name_is(name, "glCreateProgram")) return (void *)glCreateProgram;
+    if (rt_gles2_name_is(name, "glCreateShader")) return (void *)glCreateShader;
+    if (rt_gles2_name_is(name, "glCullFace")) return (void *)glCullFace;
+    if (rt_gles2_name_is(name, "glDeleteBuffers")) return (void *)glDeleteBuffers;
+    if (rt_gles2_name_is(name, "glDeleteFramebuffers")) return (void *)glDeleteFramebuffers;
+    if (rt_gles2_name_is(name, "glDeleteProgram")) return (void *)glDeleteProgram;
+    if (rt_gles2_name_is(name, "glDeleteRenderbuffers")) return (void *)glDeleteRenderbuffers;
+    if (rt_gles2_name_is(name, "glDeleteShader")) return (void *)glDeleteShader;
+    if (rt_gles2_name_is(name, "glDeleteTextures")) return (void *)glDeleteTextures;
+    if (rt_gles2_name_is(name, "glDepthFunc")) return (void *)glDepthFunc;
+    if (rt_gles2_name_is(name, "glDepthMask")) return (void *)glDepthMask;
+    if (rt_gles2_name_is(name, "glDepthRangef")) return (void *)glDepthRangef;
+    if (rt_gles2_name_is(name, "glDetachShader")) return (void *)glDetachShader;
+    if (rt_gles2_name_is(name, "glDisable")) return (void *)glDisable;
+    if (rt_gles2_name_is(name, "glDisableVertexAttribArray")) return (void *)glDisableVertexAttribArray;
+    if (rt_gles2_name_is(name, "glDrawArrays")) return (void *)glDrawArrays;
+    if (rt_gles2_name_is(name, "glDrawElements")) return (void *)glDrawElements;
+    if (rt_gles2_name_is(name, "glEnable")) return (void *)glEnable;
+    if (rt_gles2_name_is(name, "glEnableVertexAttribArray")) return (void *)glEnableVertexAttribArray;
+    if (rt_gles2_name_is(name, "glFinish")) return (void *)glFinish;
+    if (rt_gles2_name_is(name, "glFlush")) return (void *)glFlush;
+    if (rt_gles2_name_is(name, "glFramebufferRenderbuffer")) return (void *)glFramebufferRenderbuffer;
+    if (rt_gles2_name_is(name, "glFramebufferTexture2D")) return (void *)glFramebufferTexture2D;
+    if (rt_gles2_name_is(name, "glFrontFace")) return (void *)glFrontFace;
+    if (rt_gles2_name_is(name, "glGenBuffers")) return (void *)glGenBuffers;
+    if (rt_gles2_name_is(name, "glGenerateMipmap")) return (void *)glGenerateMipmap;
+    if (rt_gles2_name_is(name, "glGenFramebuffers")) return (void *)glGenFramebuffers;
+    if (rt_gles2_name_is(name, "glGenRenderbuffers")) return (void *)glGenRenderbuffers;
+    if (rt_gles2_name_is(name, "glGenTextures")) return (void *)glGenTextures;
+    if (rt_gles2_name_is(name, "glGetActiveAttrib")) return (void *)glGetActiveAttrib;
+    if (rt_gles2_name_is(name, "glGetActiveUniform")) return (void *)glGetActiveUniform;
+    if (rt_gles2_name_is(name, "glGetAttachedShaders")) return (void *)glGetAttachedShaders;
+    if (rt_gles2_name_is(name, "glGetAttribLocation")) return (void *)glGetAttribLocation;
+    if (rt_gles2_name_is(name, "glGetBooleanv")) return (void *)glGetBooleanv;
+    if (rt_gles2_name_is(name, "glGetBufferParameteriv")) return (void *)glGetBufferParameteriv;
+    if (rt_gles2_name_is(name, "glGetError")) return (void *)glGetError;
+    if (rt_gles2_name_is(name, "glGetFloatv")) return (void *)glGetFloatv;
+    if (rt_gles2_name_is(name, "glGetFramebufferAttachmentParameteriv")) return (void *)glGetFramebufferAttachmentParameteriv;
+    if (rt_gles2_name_is(name, "glGetIntegerv")) return (void *)glGetIntegerv;
+    if (rt_gles2_name_is(name, "glGetProgramiv")) return (void *)glGetProgramiv;
+    if (rt_gles2_name_is(name, "glGetProgramInfoLog")) return (void *)glGetProgramInfoLog;
+    if (rt_gles2_name_is(name, "glGetRenderbufferParameteriv")) return (void *)glGetRenderbufferParameteriv;
+    if (rt_gles2_name_is(name, "glGetShaderiv")) return (void *)glGetShaderiv;
+    if (rt_gles2_name_is(name, "glGetShaderInfoLog")) return (void *)glGetShaderInfoLog;
+    if (rt_gles2_name_is(name, "glGetShaderPrecisionFormat")) return (void *)glGetShaderPrecisionFormat;
+    if (rt_gles2_name_is(name, "glGetShaderSource")) return (void *)glGetShaderSource;
+    if (rt_gles2_name_is(name, "glGetString")) return (void *)glGetString;
+    if (rt_gles2_name_is(name, "glGetTexParameterfv")) return (void *)glGetTexParameterfv;
+    if (rt_gles2_name_is(name, "glGetTexParameteriv")) return (void *)glGetTexParameteriv;
+    if (rt_gles2_name_is(name, "glGetUniformfv")) return (void *)glGetUniformfv;
+    if (rt_gles2_name_is(name, "glGetUniformiv")) return (void *)glGetUniformiv;
+    if (rt_gles2_name_is(name, "glGetUniformLocation")) return (void *)glGetUniformLocation;
+    if (rt_gles2_name_is(name, "glGetVertexAttribfv")) return (void *)glGetVertexAttribfv;
+    if (rt_gles2_name_is(name, "glGetVertexAttribiv")) return (void *)glGetVertexAttribiv;
+    if (rt_gles2_name_is(name, "glGetVertexAttribPointerv")) return (void *)glGetVertexAttribPointerv;
+    if (rt_gles2_name_is(name, "glHint")) return (void *)glHint;
+    if (rt_gles2_name_is(name, "glIsBuffer")) return (void *)glIsBuffer;
+    if (rt_gles2_name_is(name, "glIsEnabled")) return (void *)glIsEnabled;
+    if (rt_gles2_name_is(name, "glIsFramebuffer")) return (void *)glIsFramebuffer;
+    if (rt_gles2_name_is(name, "glIsProgram")) return (void *)glIsProgram;
+    if (rt_gles2_name_is(name, "glIsRenderbuffer")) return (void *)glIsRenderbuffer;
+    if (rt_gles2_name_is(name, "glIsShader")) return (void *)glIsShader;
+    if (rt_gles2_name_is(name, "glIsTexture")) return (void *)glIsTexture;
+    if (rt_gles2_name_is(name, "glLineWidth")) return (void *)glLineWidth;
+    if (rt_gles2_name_is(name, "glLinkProgram")) return (void *)glLinkProgram;
+    if (rt_gles2_name_is(name, "glPixelStorei")) return (void *)glPixelStorei;
+    if (rt_gles2_name_is(name, "glPolygonOffset")) return (void *)glPolygonOffset;
+    if (rt_gles2_name_is(name, "glReadPixels")) return (void *)glReadPixels;
+    if (rt_gles2_name_is(name, "glRenderbufferStorage")) return (void *)glRenderbufferStorage;
+    if (rt_gles2_name_is(name, "glSampleCoverage")) return (void *)glSampleCoverage;
+    if (rt_gles2_name_is(name, "glScissor")) return (void *)glScissor;
+    if (rt_gles2_name_is(name, "glShaderSource")) return (void *)glShaderSource;
+    if (rt_gles2_name_is(name, "glStencilFunc")) return (void *)glStencilFunc;
+    if (rt_gles2_name_is(name, "glStencilFuncSeparate")) return (void *)glStencilFuncSeparate;
+    if (rt_gles2_name_is(name, "glStencilMask")) return (void *)glStencilMask;
+    if (rt_gles2_name_is(name, "glStencilMaskSeparate")) return (void *)glStencilMaskSeparate;
+    if (rt_gles2_name_is(name, "glStencilOp")) return (void *)glStencilOp;
+    if (rt_gles2_name_is(name, "glStencilOpSeparate")) return (void *)glStencilOpSeparate;
+    if (rt_gles2_name_is(name, "glTexImage2D")) return (void *)glTexImage2D;
+    if (rt_gles2_name_is(name, "glTexParameterf")) return (void *)glTexParameterf;
+    if (rt_gles2_name_is(name, "glTexParameterfv")) return (void *)glTexParameterfv;
+    if (rt_gles2_name_is(name, "glTexParameteri")) return (void *)glTexParameteri;
+    if (rt_gles2_name_is(name, "glTexParameteriv")) return (void *)glTexParameteriv;
+    if (rt_gles2_name_is(name, "glTexSubImage2D")) return (void *)glTexSubImage2D;
+    if (rt_gles2_name_is(name, "glUniform1f")) return (void *)glUniform1f;
+    if (rt_gles2_name_is(name, "glUniform1fv")) return (void *)glUniform1fv;
+    if (rt_gles2_name_is(name, "glUniform1i")) return (void *)glUniform1i;
+    if (rt_gles2_name_is(name, "glUniform1iv")) return (void *)glUniform1iv;
+    if (rt_gles2_name_is(name, "glUniform2f")) return (void *)glUniform2f;
+    if (rt_gles2_name_is(name, "glUniform2fv")) return (void *)glUniform2fv;
+    if (rt_gles2_name_is(name, "glUniform2i")) return (void *)glUniform2i;
+    if (rt_gles2_name_is(name, "glUniform2iv")) return (void *)glUniform2iv;
+    if (rt_gles2_name_is(name, "glUniform3f")) return (void *)glUniform3f;
+    if (rt_gles2_name_is(name, "glUniform3fv")) return (void *)glUniform3fv;
+    if (rt_gles2_name_is(name, "glUniform3i")) return (void *)glUniform3i;
+    if (rt_gles2_name_is(name, "glUniform3iv")) return (void *)glUniform3iv;
+    if (rt_gles2_name_is(name, "glUniform4f")) return (void *)glUniform4f;
+    if (rt_gles2_name_is(name, "glUniform4fv")) return (void *)glUniform4fv;
+    if (rt_gles2_name_is(name, "glUniform4i")) return (void *)glUniform4i;
+    if (rt_gles2_name_is(name, "glUniform4iv")) return (void *)glUniform4iv;
+    if (rt_gles2_name_is(name, "glUniformMatrix2fv")) return (void *)glUniformMatrix2fv;
+    if (rt_gles2_name_is(name, "glUniformMatrix3fv")) return (void *)glUniformMatrix3fv;
+    if (rt_gles2_name_is(name, "glUniformMatrix4fv")) return (void *)glUniformMatrix4fv;
+    if (rt_gles2_name_is(name, "glUseProgram")) return (void *)glUseProgram;
+    if (rt_gles2_name_is(name, "glValidateProgram")) return (void *)glValidateProgram;
+    if (rt_gles2_name_is(name, "glVertexAttrib1f")) return (void *)glVertexAttrib1f;
+    if (rt_gles2_name_is(name, "glVertexAttrib1fv")) return (void *)glVertexAttrib1fv;
+    if (rt_gles2_name_is(name, "glVertexAttrib2f")) return (void *)glVertexAttrib2f;
+    if (rt_gles2_name_is(name, "glVertexAttrib2fv")) return (void *)glVertexAttrib2fv;
+    if (rt_gles2_name_is(name, "glVertexAttrib3f")) return (void *)glVertexAttrib3f;
+    if (rt_gles2_name_is(name, "glVertexAttrib3fv")) return (void *)glVertexAttrib3fv;
+    if (rt_gles2_name_is(name, "glVertexAttrib4f")) return (void *)glVertexAttrib4f;
+    if (rt_gles2_name_is(name, "glVertexAttrib4fv")) return (void *)glVertexAttrib4fv;
+    if (rt_gles2_name_is(name, "glVertexAttribPointer")) return (void *)glVertexAttribPointer;
+    if (rt_gles2_name_is(name, "glViewport")) return (void *)glViewport;
+    return NULL;
+}
+
 #ifdef __cplusplus
 }
 #endif
