@@ -188,33 +188,47 @@ the model files in the app's `resources/Scenes` folder and runs
 `scene-convert --baked` on each: decode with swift-scene's readers, as
 `scene-viewer` does, then write the `Scene` out. The `.scene` file goes
 in the bundle in place of the model; the model doesn't ship. Textures
-are left as PNG or JPEG files beside it.
+are written beside it in `<name>_textures/`: PNG and JPEG files as they
+are, embedded images and other formats (HDR, EXR) as PNG. Materials name
+them by their path relative to the `.scene` file.
 
 **What's in it.**
 
 | Section | Holds |
 |---|---|
-| header | magic, format version, swift-scene's version, section offsets |
-| strings | names (nodes, materials, textures, animations), once each |
-| nodes | the tree in depth-first order: parent index, name, transform, which mesh, materials, camera, light and skin it has |
-| meshes | each `MeshBuffer`: vertex layout, then the vertex and index bytes as they're uploaded to GL, little-endian, 16-bit indices where they fit |
-| materials | each `MaterialDescriptor`: lighting model, each property's color, scalar or texture name, wrap, filter, blend and cull modes |
-| cameras, lights | their descriptors |
-| constraints | look-at and the rest, by node index |
-| animations | keyframe tracks: target node and property, times, values, interpolation |
-| skins | joints by node index, inverse bind matrices, and per vertex joint indices and weights |
+| header | the magic `SCNA` and the format version |
+| strings | every name and string (nodes, materials, texture paths, shader modifiers), once each |
+| materials | each `MaterialDescriptor`: lighting model, alpha mode, each property's color, scalar or texture, its sampler and transform, the factors, blend and cull modes |
+| geometries | each geometry's name, its primitive or `MeshBuffer` (each vertex stream's floats, then 16- or 32-bit indices as decoded, submeshes and bounds), and its materials by index |
+| nodes | the tree in depth-first order: parent index, name, transform and pivot, visibility, which geometry, its camera and its light |
+| constraints | look-at, distance, billboard and acceleration, targets by node index |
+| scene | the background, and whether it's paused |
 
 Every field is a fixed width and every list has its count first.
+Geometries and materials are kept once and referred to by index, so
+nodes that share them still do. The sections follow one another; there
+are no offsets.
+
+Skins and keyframe animations aren't in it: `SceneGraph` has no types
+for them yet, so a decoded scene holds neither. They join the format
+when it does, with a new format version. A scene's systems, running
+actions and clock aren't kept, being what it runs rather than what it
+holds; constraints made by closures and particle systems are refused
+when baking, not dropped.
 Reading is done with [swift-binary-parsing](https://github.com/PureSwift/swift-binary-parsing),
 PureSwift's fork, which swift-scene already uses for 3DMF and USDC
 files: bounds-checked, with typed errors, and no Foundation. A truncated
-or damaged file is an error, never a crash. Meshes need no conversion:
-their bytes go from the file to `glBufferData`.
+or damaged file is an error, never a crash: every count is checked
+against the bytes left before anything that size is made, and every
+index, range and image size against what it refers to. Meshes are kept
+as `MeshBuffer` holds them, stream by stream, so a scene reads back
+exactly as it was decoded; the renderer interleaves them when it
+uploads them, as it does for any mesh.
 
 **How it's read.** `Scene.named("ship")` reads `Scenes/ship.scene` from
-the bundle through `DynamicFiles`, rebuilds the nodes, and gives each
-mesh's bytes to the renderer. Textures load by name the first time
-they're drawn: decoded in the guest, by swift-png (without the system's
+the bundle through `DynamicFiles` and gives its bytes to
+`Scene(archive:)`. Textures load by their paths, relative to the
+`.scene` file, the first time they're drawn: decoded in the guest, by swift-png (without the system's
 zlib) and swift-jpeg, both pure Swift.
 
 **Whose format it is.** swift-scene's, in a new module `SceneArchive`
@@ -222,9 +236,10 @@ zlib) and swift-jpeg, both pure Swift.
 `SceneGraph` itself gains no dependency. It needs no Foundation, so an
 SDL app or a tool can load it too, and swift-scene's
 tests can check that a scene read back equals the one decoded from the
-source. A file written by another swift-scene version is refused with
-`SceneLoadError.version`. The bundle is rebuilt with the app, so the two
-always match.
+source. A file of another format version is refused
+(`SceneArchiveError.version`, which `Scene.named` reports as
+`SceneLoadError.version`). The bundle is rebuilt with the app, so the
+two always match.
 
 **What it isn't.** Not a format for exchange: nothing but swift-scene
 reads it, and it is never edited. Not for files that arrive at run time
