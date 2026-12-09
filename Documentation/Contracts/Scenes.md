@@ -1,7 +1,8 @@
 # Scenes
 
-**Status:** a design, approved on 2026-12-02. Nothing here is
-implemented. What was decided is at the end.
+**Status:** a design, approved on 2026-12-02. `DynamicScene` is
+implemented (#60) as below; baking a bundle's scenes, the example and
+`Physics3D` aren't yet. What was decided is at the end.
 
 Module `DynamicScene`: 3D scenes in Embedded Swift, with
 [swift-scene](https://github.com/PureSwift/swift-scene)'s own API:
@@ -65,6 +66,7 @@ final class Spin: SceneSystem {
     }
 }
 
+// After `try await SceneAssets.load()`, which reads the bundle's Scenes folder.
 func makeScene() throws(SceneLoadError) -> Scene {
     let scene = try Scene.named("ship")              // ship.scene, baked from ship.glb
     let ship = scene.rootNode.childNode(named: "ship")!
@@ -89,7 +91,7 @@ struct ContentView: View {
     var body: some View {
         SceneView(scene: scene, options: [.allowsCameraControl, .autoenablesDefaultLighting])
             .onScenePointer { event in
-                guard event.phase == .ended, let hit = event.hits.first else { return }
+                guard event.phase == .up, let hit = event.hits.first else { return }
                 hit.node.runAction(.scale(by: 1.2, duration: .milliseconds(200)))
             }
     }
@@ -131,9 +133,11 @@ plays sounds with `Audio` (`Audio.md`) or `DynamicMedia`, from a
 
 As `Sprites.md`'s ([How it runs](Sprites.md#how-it-runs)), with:
 
-- **`SceneView(scene:pointOfView:options:preferredFramesPerSecond:)`**
-  makes its `Surface` the first time it's shown, and puts its `GLSurface`
-  in the IR.
+- **`SceneView(scene:pointOfView:options:events:)`** makes its
+  `Surface` the first time it's shown, and puts its `GLSurface` in the IR.
+  The surface sets the pace, as `SpriteView`'s does: there's no frame
+  rate to choose. Pointer phases are `DynamicGraphics`' (`.down`, `.move`,
+  `.up`, `.cancel`).
 - **A frame:** input to the handlers and the orbit camera;
   `scene.update(by:)` (actions, constraints, the app's systems and the
   physics world, transactions' completions); then
@@ -142,17 +146,20 @@ As `Sprites.md`'s ([How it runs](Sprites.md#how-it-runs)), with:
 
 ### The GLES 2 backend
 
-`GLES2SceneBackend`, a `RenderBackend` over `CGLES2`, from swift-scene's
-`OpenGLRenderer`:
+`GLES2SceneBackend`, a `RenderBackend` that is swift-scene's own
+`OpenGLRenderer` in its ES 2.0 dialect (`SceneGL`'s `GLDialect`), loading
+the guest's `CGLES2` imports by name through `rt_gles2_function`. There
+is no second renderer to keep in step: swift-scene checks its ES 2.0
+frames against OpenGL 3.3's under Mesa.
 
 - Shaders in GLSL ES 1.00 for every `LightingModel` (`physicallyBased`,
   `blinn`, `phong`, `lambert`, `unlit`), up to eight lights a draw,
-  textures for every material property, and the eye as swift-scene's
-  renderer passes it now.
-- **Vertex array objects** need `OES_vertex_array_object`; without it,
-  attributes are bound for each draw.
-- **32-bit indices** need `OES_element_index_uint`. Without it, a mesh
-  of more than 65,535 vertices is split when it's loaded.
+  textures for every material property.
+- **Vertex arrays:** none; attributes are set at each draw.
+- **32-bit indices** need `OES_element_index_uint`. Without it they're
+  made 16-bit where they fit, or the mesh is drawn without indices.
+- **Left out on ES 2.0:** post-processing, environment reflections and
+  backgrounds, shader modifiers and multisampling.
 - **Shadows** need depth textures (`WEBGL_depth_texture`). The first
   version draws none; they come second, on hosts that have them.
 - Transparent geometry is sorted back to front.
@@ -225,11 +232,14 @@ as `MeshBuffer` holds them, stream by stream, so a scene reads back
 exactly as it was decoded; the renderer interleaves them when it
 uploads them, as it does for any mesh.
 
-**How it's read.** `Scene.named("ship")` reads `Scenes/ship.scene` from
-the bundle through `DynamicFiles` and gives its bytes to
-`Scene(archive:)`. Textures load by their paths, relative to the
-`.scene` file, the first time they're drawn: decoded in the guest, by swift-png (without the system's
-zlib) and swift-jpeg, both pure Swift.
+**How it's read.** A guest reads files only asynchronously, so
+`SceneAssets.load()` reads the bundle's `Scenes` folder, its
+`<name>_textures` folders included, once. Then `Scene.named("ship")`
+gives `ship.scene`'s bytes to `Scene(archive:)`, making a new scene each
+time. Textures load by their paths, relative to the `.scene` file, the
+first time they're drawn, and are kept: decoded in the guest by swift-png
+(without the system's zlib), through `GamePNG`. JPEG textures don't
+decode in the guest yet, and draw untextured.
 
 **Whose format it is.** swift-scene's, in a new module `SceneArchive`
 (reading and writing, over `SceneGraph` and `BinaryParsing`), so
@@ -261,7 +271,7 @@ wanted.
 
 | Module | Package | Embedded | What |
 |---|---|---|---|
-| `DynamicScene` | `Packages/Games` | yes | re-exports `SceneCore`, `SceneGraph` and `ScenePhysics`; `SceneView`, `SceneEvents`, `GLES2SceneBackend`, the orbit camera, `Scene.named` |
+| `DynamicScene` | `Packages/Games` | yes | re-exports `SceneCore`, `SceneGraph` and `SceneArchive` (`ScenePhysics` after `Physics3D`); `SceneView`, `SceneEvents`, `GLES2SceneBackend`, the orbit camera, `SceneAssets` and `Scene.named` |
 | `SceneCore`, `SceneGraph`, `ScenePhysics` | swift-scene | yes, after the changes below | the engine |
 | `SceneGL` | swift-scene, new | yes | the GL renderer, out of `SceneSDL`, with a GLSL ES 1.00 path |
 | `SceneArchive` | swift-scene, new | yes | the baked form, read and written with `BinaryParsing` |
