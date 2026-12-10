@@ -55,7 +55,7 @@ static rt_status (*app_dispatch)(uint32_t context, uint32_t index, rt_obj self,
 #define rt_dispatch app_dispatch
 #endif
 
-#ifdef HOST_SPRITES
+#if defined(HOST_SPRITES) || defined(HOST_SCENE)
 #define WIDTH 320
 #define HEIGHT 480
 #else
@@ -383,6 +383,39 @@ static void frames(int64_t *timestamp, int count) {
 }
 #endif
 
+#ifdef HOST_SCENE
+/* What a frame of the 3D scene shows, by pixel: the clear color and the
+ * floor's grey (both as the renderer writes them, in sRGB), and the lit
+ * crates and ship, warm (red above blue) or blue. */
+typedef struct { int clear, floor, warm, blue; } scene_pixels;
+
+static int near(const unsigned char *p, int r, int g, int b, int tolerance) {
+    return abs(p[0] - r) <= tolerance && abs(p[1] - g) <= tolerance && abs(p[2] - b) <= tolerance;
+}
+
+static scene_pixels count_scene(void) {
+    glReadPixels(0, 0, WIDTH, HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, image);
+    scene_pixels counts = { 0, 0, 0, 0 };
+    for (int i = 0; i < WIDTH * HEIGHT; i++) {
+        const unsigned char *p = image + i * 4;
+        if (near(p, 59, 65, 85, 4)) counts.clear++;
+        else if (near(p, 156, 160, 169, 6)) counts.floor++;
+        else if (p[0] > p[1] && p[0] - p[2] >= 25) counts.warm++;
+        else if (p[2] - p[0] >= 25) counts.blue++;
+    }
+    return counts;
+}
+
+static void frames(int64_t *timestamp, int count) {
+    for (int i = 0; i < count; i++) {
+        frame(*timestamp);
+        *timestamp += 33333333LL;
+    }
+}
+
+static unsigned char first_frame[WIDTH * HEIGHT * 4];
+#endif
+
 #define CHECK(condition) if (!(condition)) { printf("FAIL %s\n", #condition); failures++; }
 
 int main(int argc, char **argv) {
@@ -477,6 +510,53 @@ int main(int argc, char **argv) {
         CHECK(ship >= 150);
         CHECK(stars >= 300);
         CHECK(rock >= 100);
+        if (argc > 3) save(argv[3]);
+    }
+#elif defined(HOST_SCENE)
+    /* The first frame: the ship over the floor, in its ring of crates. */
+    int64_t timestamp = 1000000000LL;
+    frames(&timestamp, 1);
+    CHECK(glGetError() == GL_NO_ERROR);
+    scene_pixels seen = count_scene();
+    printf("host: frame 1: clear %d, floor %d, warm %d, blue %d\n", seen.clear, seen.floor, seen.warm, seen.blue);
+    CHECK(seen.clear >= WIDTH * HEIGHT / 4);
+    CHECK(seen.floor >= WIDTH * HEIGHT / 4);
+    CHECK(seen.warm >= 1000);
+    CHECK(seen.blue >= 3000);
+    memcpy(first_frame, image, sizeof image);
+    if (argc > 1) save(argv[1]);
+
+    /* A second on, the ship has turned: some pixels change. */
+    frames(&timestamp, 30);
+    CHECK(glGetError() == GL_NO_ERROR);
+    seen = count_scene();
+    int changed = 0;
+    for (int i = 0; i < WIDTH * HEIGHT * 4; i += 4)
+        if (memcmp(image + i, first_frame + i, 3) != 0) changed++;
+    printf("host: frame 2: changed %d, floor %d, warm %d, blue %d\n", changed, seen.floor, seen.warm, seen.blue);
+    CHECK(changed >= 500);
+    CHECK(seen.blue >= 3000);
+    if (argc > 2) save(argv[2]);
+
+    /* A lost context: the program and the ship's texture are made again. */
+    if (lost_index != ~0u && restored_index != ~0u) {
+        rt_slot only[1] = { surface_object };
+        CHECK(rt_dispatch(delegate_context, lost_index, surface_delegate, only, 1, NULL, 0) == RT_OK);
+        eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        eglDestroyContext(display, context);
+        context = eglCreateContext(display, config, EGL_NO_CONTEXT, context_attributes);
+        CHECK(eglMakeCurrent(display, surface, surface, context));
+#ifdef HOST_GENERATION
+        generation++;
+#endif
+        CHECK(rt_dispatch(delegate_context, restored_index, surface_delegate, only, 1, NULL, 0) == RT_OK);
+        frames(&timestamp, 1);
+        CHECK(glGetError() == GL_NO_ERROR);
+        seen = count_scene();
+        printf("host: after a new context: floor %d, warm %d, blue %d\n", seen.floor, seen.warm, seen.blue);
+        CHECK(seen.floor >= WIDTH * HEIGHT / 4);
+        CHECK(seen.warm >= 1000);
+        CHECK(seen.blue >= 3000);
         if (argc > 3) save(argv[3]);
     }
 #else

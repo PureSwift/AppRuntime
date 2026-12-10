@@ -18,6 +18,7 @@ macOS 15 and iOS 18. It depends on AppRuntime by path.
 | `BakedSprites` | the baked atlas (`.spriteatlas`), tile-map (`.spritemap`) and bitmap font (`.spritefont`) formats, read in the guest, and the names of baked `.sks` files (`.spritescene`, `.spritetileset`, `.spriteactions`, which swift-sprite's `SpriteScene` writes and reads) |
 | `SpriteBaking`, `sprite-bake` | bakes a `Sprites` folder on the build machine, with swift-sprite's `SpriteFormats` |
 | `ExampleSprites` | the example game, in `Examples/ExampleSprites` |
+| `ExampleScene` | the 3D example, in `Examples/ExampleScene` |
 
 ## Sprites in a bundle
 
@@ -45,7 +46,23 @@ To bake by hand:
 swift run --package-path Packages/Games sprite-bake Packages/Games/Examples/ExampleSprites/resources/Sprites /tmp/baked
 ```
 
-## The example
+## Scenes in a bundle
+
+An app's `resources/Scenes` folder holds models (`.obj`, `.gltf`,
+`.glb`, `.dae`, `.usd*`, `.ply`, `.stl`, `.3dm`, `.3dmf`, `.scn`) and the
+textures they use. `Scripts/guest.py bundle` runs
+`scene-convert --baked --strict` on each model at the folder's top, so
+the bundle holds `name.scene` and its PNG textures in its place; a model
+that doesn't convert, or a texture that isn't a PNG, fails the bundle.
+The app loads them once:
+
+```swift
+SceneAssets.shared.load { result in
+    // then SceneGraph.Scene.named("ship")
+}
+```
+
+## The examples
 
 `Examples/ExampleSprites`: a ship dodges falling rocks, moved by the
 arrow keys or a pointer held down on the view. It has a tile-map
@@ -60,6 +77,12 @@ repository's root:
 ```bash
 Scripts/guest.py bundle --package Packages/Games --manifest Packages/Games/Examples/ExampleSprites/App.swift --target wasm32 --output Packages/Games/.build/guest/bundles
 ```
+
+`Examples/ExampleScene`: a textured ship (`resources/Scenes/ship.obj`,
+baked when bundled) turns over a floor ringed by crates, with an orbit
+camera. A tap on a crate or the ship pulses it, and the count shows
+under the view. Bundle it the same way, with
+`--manifest Packages/Games/Examples/ExampleScene/App.swift`.
 
 There's no wasm Swift SDK in Xcode's toolchain: build in the Linux image,
 with the swift.org SDK mounted.
@@ -81,6 +104,8 @@ swift test --package-path Packages/Games
   the orbit camera, and frames drawn through the same GL.
 - `ExampleSpritesTests`: the game on the host, with its sprites baked
   from the example's folder.
+- `ExampleSceneTests`: the 3D example on the host, with its ship baked
+  from the example's folder: the turn, taps and pulses.
 
 The GL's log is global, and the test targets may share a process: a suite
 that draws through it takes the `.fakeGL` trait (`Tests/FakeGLAccess`), so
@@ -93,6 +118,9 @@ skipped without it.
 ```bash
 swift test --package-path Packages/RuntimeWasm --filter exampleSpritesInWasmMode
 ```
+
+`ExampleSceneWasmTests` does the same for the 3D example
+(`--filter exampleSceneInWasmMode`).
 
 `Packages/LinkedSlice` links the game into a host, as its sealed macOS
 slice or its App.wasm through wasm2c.
@@ -130,6 +158,10 @@ wasm2c, with the pixels checked:
 GL_MESA_IMAGE=linuxappruntime-dev:latest GL_MESA_TOOLS_IMAGE=linuxappruntime-dev:latest Scripts/test-gl-mesa.sh --product ExampleSprites
 ```
 
+Each command takes `ExampleScene` in place of `ExampleSprites` too. Mesa
+compares a frame with `Scripts/hosts/<product>-frame2.png`;
+`GL_MESA_UPDATE_REFERENCE=1` writes it again.
+
 ## Embedded Swift
 
 - swift-sprite's classes are `@export(interface)` (swift-sprite #73).
@@ -137,6 +169,11 @@ GL_MESA_IMAGE=linuxappruntime-dev:latest GL_MESA_TOOLS_IMAGE=linuxappruntime-dev
   its own copy of the class's metadata: casts in the module's code fail
   for objects the app made, and the vtables it emits leave out methods
   only the module calls.
+- swift-scene's components that apps set (`LocalTransform`, `Parent`,
+  `Visibility`, `PhysicsBodyComponent`) are `@export(interface)`
+  (swift-scene #90). Otherwise each module has its own metadata for the
+  struct, so `ObjectIdentifier(T.self)` differs and the store keeps two
+  boxes for one component: a node's transform reads back as the default.
 - `SpriteGraph` is main-actor isolated on hosted builds and has no
   actors in Embedded. Make a scene from a SwiftUI `App`'s `init` with
   `onSceneActor { }`.
