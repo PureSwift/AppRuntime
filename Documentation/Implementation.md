@@ -1146,6 +1146,28 @@ Each of these needs a decision, or is verified only as far as noted:
     still use it (`_swift_stdlib_getMphIdx`, `_swift_stdlib_getScalarName`):
     short, with no calls, so only preemption inside them can lose it.
     Finding 12 isn't this: with x18 reserved, the tuples still crashed.
+14. **Embedded Swift 6.4.2 gives a struct one identity per module.** The
+    module that declares a struct emits its metadata as a local symbol,
+    and every module that uses it emits a weak copy of its own, so
+    `ObjectIdentifier(T.self)` differs between them. swift-scene's
+    `EntityStore` keys component boxes by it: `ExampleScene` set a node's
+    `LocalTransform` in one box and the renderer read another, so every
+    node drew at the origin. Host builds have one identity and were
+    right. swift-scene #90 makes the
+    components apps set (`LocalTransform`, `Parent`, `Visibility`,
+    `PhysicsBodyComponent`) `@export(interface)`, as swift-sprite's
+    classes are (swift-sprite #73), and `Tools/build-embedded.sh` checks
+    their metadata is exported. Not reported upstream yet.
+15. **Random numbers never came in the Linux slices.** Under Embedded
+    Linux, swift-binary-parsing defines `arc4random_buf` as an empty
+    function, a workaround from upstream for C libraries without one. A
+    sealed slice binds the standard library's call to it rather than
+    libc's, so `SystemRandomNumberGenerator` always gave the same
+    number, and `next(upperBound:)` loops forever for a bound that isn't
+    a power of two. swift-scene's `ResourceKey(id: .random(in: 1 ... .max))`
+    hung `ExampleScene` as a Linux slice on Mesa; its macOS slice and
+    App.wasm don't have the stub. PureSwift/swift-binary-parsing#2 fills
+    the buffer from `getentropy`, which glibc and musl both have.
 
 ### Physics2D benchmark
 
@@ -2037,6 +2059,14 @@ numbers come from swift-sprite's `physics2d-benchmark` (at `-O`, and with
      in Linux CI. `SceneArchive` and `scene-convert --baked` write and
      read the baked form, Embedded, with BinaryParsing (#88); textures go
      beside it in `<name>_textures/`. Left upstream: `Physics3D`.
+   - **Built:** `DynamicScene` (#60), then the bake step and the example
+     (#61): `guest.py bundle` runs `scene-convert --baked --strict` on
+     each model in `resources/Scenes`, and `Examples/ExampleScene`, a
+     textured ship turning over a floor ringed by crates that pulse on a
+     tap, runs on the host, under WasmKit, as a sealed macOS slice and
+     through wasm2c, and on Mesa. It needed swift-scene #90 and
+     PureSwift/swift-binary-parsing#2 (§4, findings 14 and 15). Left:
+     `Physics3D`, and with it the example's falling boxes.
 33. Queries that answer later: `NFCReader.availability(_:)` and
    `LocationManager.isLocationServicesEnabled(_:)` answer through
    `NFCAvailabilityCallback` and `LocationServicesCallback` instead of
