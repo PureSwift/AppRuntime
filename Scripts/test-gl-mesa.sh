@@ -1,8 +1,9 @@
 #!/bin/sh
 # Draws an example on a real GL and checks the pixels: Mesa's software
 # renderer in Docker, since a Mac has no OpenGL ES. The example is
-# examples/ExampleGL, or with --product ExampleSprites, Packages/Games'
-# sprite game, whose sprites the host reads from its bundle.
+# examples/ExampleGL, or with --product ExampleSprites or ExampleScene,
+# Packages/Games' sprite game or 3D scene, whose baked sprites or ship the
+# host reads from its bundle.
 #
 # It runs the example three times under Scripts/hosts/gl-mesa-host.c:
 # - its Linux slice, libapp.so, which the host loads as a runner does;
@@ -13,7 +14,8 @@
 # All three must draw the same pixels. A host that doesn't export rt.h must
 # fail to load libapp.so, naming a symbol it lacks. ExampleSprites' second
 # frame must match Scripts/hosts/ExampleSprites-frame2.png, give or take a
-# little rounding (Scripts/compare-frame.py); GL_MESA_UPDATE_REFERENCE=1
+# little rounding (Scripts/compare-frame.py), as ExampleScene's must match
+# Scripts/hosts/ExampleScene-frame2.png; GL_MESA_UPDATE_REFERENCE=1
 # writes it instead. It was drawn by Mesa 25.0.7's llvmpipe on arm64, in
 # linuxappruntime-dev.
 #
@@ -22,8 +24,9 @@
 #
 # --package and --manifest default to the product's: the repository for
 # ExampleGL, whose slices are built with guest.py slice, and Packages/Games
-# with its App.swift for ExampleSprites, which is bundled with guest.py
-# bundle so its resources are baked. The host has checks for those two.
+# with its App.swift for ExampleSprites and ExampleScene, which are bundled
+# with guest.py bundle so their resources are baked. The host has checks
+# for those three.
 #
 # Needs Docker, and WABT for the wasm2c runs (brew install wabt). With
 # $GL_MESA_TOOLS_IMAGE set, guest.py and wasm2c-shim.py run in that image
@@ -35,7 +38,7 @@
 # The image the host runs in is $GL_MESA_IMAGE, default ubuntu:24.04, and
 # needs clang with Mesa's EGL and GLES2; they're installed with apt when
 # missing. The frames are left in the output directory as frame1.ppm,
-# frame2.ppm and, for ExampleSprites, frame3.ppm.
+# frame2.ppm and, for ExampleSprites and ExampleScene, frame3.ppm.
 #
 # $GL_MESA_PLATFORM is the Docker platform, default the Docker host's own:
 # linux/arm64, linux/amd64 or linux/arm/v7. Another architecture's runs
@@ -66,6 +69,10 @@ case "$product" in
         defines="-DHOST_SPRITES" frames="frame1 frame2 frame3"
         package="${package:-$root/Packages/Games}"
         manifest="${manifest:-$root/Packages/Games/Examples/ExampleSprites/App.swift}" ;;
+    ExampleScene)
+        defines="-DHOST_SCENE" frames="frame1 frame2 frame3"
+        package="${package:-$root/Packages/Games}"
+        manifest="${manifest:-$root/Packages/Games/Examples/ExampleScene/App.swift}" ;;
     *) echo "error: gl-mesa-host.c has no checks for $product" >&2; exit 1 ;;
 esac
 package="$(cd "${package:-$root}" && pwd)"
@@ -155,7 +162,8 @@ docker run --rm --platform "$platform" -v "$output":/work -w /work -e LIBGL_ALWA
     echo "ok: all three draw the same pixels"
 '
 
-if [ "$product" = ExampleSprites ]; then
-    python3 "$scripts/compare-frame.py" "$output/frame2.ppm" "$scripts/hosts/ExampleSprites-frame2.png" \
-        ${GL_MESA_UPDATE_REFERENCE:+--update}
-fi
+case "$product" in
+    ExampleSprites|ExampleScene)
+        python3 "$scripts/compare-frame.py" "$output/frame2.ppm" "$scripts/hosts/$product-frame2.png" \
+            ${GL_MESA_UPDATE_REFERENCE:+--update} ;;
+esac
