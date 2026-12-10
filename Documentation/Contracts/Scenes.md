@@ -1,8 +1,8 @@
 # Scenes
 
 **Status:** a design, approved on 2026-12-02. `DynamicScene` is
-implemented (#60) as below; baking a bundle's scenes, the example and
-`Physics3D` aren't yet. What was decided is at the end.
+implemented (#60) as below, and baking a bundle's scenes and the example
+(#61); `Physics3D` isn't yet. What was decided is at the end.
 
 Module `DynamicScene`: 3D scenes in Embedded Swift, with
 [swift-scene](https://github.com/PureSwift/swift-scene)'s own API:
@@ -191,8 +191,10 @@ the build machine.
 On the build machine, the full decoders run with Foundation, once.
 
 **How it's made.** `Scripts/build-bundle.sh` (`guest.py bundle`) finds
-the model files in the app's `resources/Scenes` folder and runs
-`scene-convert --baked` on each: decode with swift-scene's readers, as
+the model files at the top of the app's `resources/Scenes` folder
+(`.obj`, `.gltf`, `.glb`, `.dae`, `.usd*`, `.ply`, `.stl`, `.3dm`,
+`.3dmf`, `.scn`) and runs `scene-convert --baked --strict` on each, so a
+model that doesn't convert fails the bundle: decode with swift-scene's readers, as
 `scene-viewer` does, then write the `Scene` out. The `.scene` file goes
 in the bundle in place of the model; the model doesn't ship. Textures
 are written beside it in `<name>_textures/`: PNG and JPEG files as they
@@ -344,6 +346,16 @@ No new contract and no host module: everything the host does here,
 light, and physics boxes that fall on it; tap a box to push it; the
 camera orbits. It runs under WasmKit, as a sealed slice and through
 wasm2c.
+
+**As built** (#61), until `Physics3D`: `Packages/Games/Examples/ExampleScene`
+bakes a textured ship (`ship.obj`, its `.mtl` and a PNG) that a system
+turns over a floor ringed by six crates; a tap on a crate or the ship
+pulses it, and the count shows under the view. `ExampleSceneTests` runs
+it on the host, `ExampleSceneWasmTests` under WasmKit, `LinkedSlice` as
+the sealed macOS slice and through wasm2c, and
+`Scripts/test-gl-mesa.sh --product ExampleScene` as the Linux slice,
+the wasm2c slice and wasm2c compiled in on Mesa, which draw the same
+pixels and match `Scripts/hosts/ExampleScene-frame2.png`.
 
 - **Frontend:** `SceneView` makes one `GLSurface` node and keeps it.
 - **`DynamicScene`:** rays through the view's points for perspective and
