@@ -36,7 +36,9 @@ import PackageDescription
 ///   writes down what it's asked, or
 ///   `ExampleSprites`, a game that draws into the same GL, reads its baked
 ///   sprites from its bundle, and plays a sound through an audio platform
-///   the test keeps. Its package is `Packages/Games`.
+///   the test keeps. Its package is `Packages/Games`, or
+///   `ExampleScene`, a 3D scene that draws into the same GL and reads its
+///   baked ship from its bundle, also in `Packages/Games`.
 /// - `APPRUNTIME_LINKED_PACKAGE`: the package the product is in, from the
 ///   repository's root: `.` (the default), or `Packages/Games`.
 /// - `APPRUNTIME_LINKED_ENGINE`:
