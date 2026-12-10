@@ -1385,23 +1385,29 @@ def build_slices(arguments):
 
 SPRITES = "Sprites"
 
+SCENES = "Scenes"
+
+# What scene-convert reads, by extension (swift-scene's SceneFormats).
+SCENE_MODELS = {".3dmf", ".3dm", ".obj", ".gltf", ".glb", ".dae", ".scn", ".usd", ".usda", ".usdc", ".usdz",
+                ".ply", ".stl"}
+
 
 def copy_resources(resources, destination, package):
-    """Copies an app's resources into its bundle, baking a `Sprites` folder
-    with the package's `sprite-bake` (Packages/Games): a guest reads the
-    baked atlases and tile maps that `SpriteAssets.load()` loads, not the
-    sources."""
+    """Copies an app's resources into its bundle, baking its `Sprites` and
+    `Scenes` folders with the package's tools (Packages/Games): a guest
+    reads what's baked, which `SpriteAssets.load()` and
+    `SceneAssets.load()` load, not the sources."""
     resources = Path(resources)
-    sprites = resources / SPRITES
-    if not sprites.is_dir():
-        shutil.copytree(resources, destination)
-        return
+    baked = [name for name in (SPRITES, SCENES) if (resources / name).is_dir()]
 
-    def skip_sprites(directory, names):
-        return [SPRITES] if Path(directory).resolve() == resources.resolve() else []
+    def skip_baked(directory, names):
+        return baked if Path(directory).resolve() == resources.resolve() else []
 
-    shutil.copytree(resources, destination, ignore=skip_sprites)
-    bake_sprites(sprites, Path(destination) / SPRITES, package)
+    shutil.copytree(resources, destination, ignore=skip_baked)
+    if SPRITES in baked:
+        bake_sprites(resources / SPRITES, Path(destination) / SPRITES, package)
+    if SCENES in baked:
+        bake_scenes(resources / SCENES, Path(destination) / SCENES, package)
 
 
 def bake_sprites(sprites, output, package):
@@ -1410,6 +1416,22 @@ def bake_sprites(sprites, output, package):
     run(["swift", "run", "--package-path", package, "sprite-bake", Path(sprites).resolve(), Path(output).resolve()],
         quiet=True, environment=HOST_ENVIRONMENT)
     print(f"baked {sprites}")
+
+
+def bake_scenes(scenes, output, package):
+    """Bakes each model at the top of a `Scenes` folder with swift-scene's
+    `scene-convert --baked`, built for this machine: `ship.glb` becomes
+    `ship.scene`, with its textures in `ship_textures/`. What the models
+    refer to (a glTF's buffers, an OBJ's materials and textures) is read
+    through them, not copied."""
+    output = Path(output).resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    models = sorted(path for path in Path(scenes).iterdir()
+                    if path.is_file() and path.suffix.lower() in SCENE_MODELS)
+    for model in models:
+        run(["swift", "run", "--package-path", package, "scene-convert", "--baked", "--strict",
+             model.resolve(), output / f"{model.stem}.scene"], quiet=True, environment=HOST_ENVIRONMENT)
+        print(f"baked {model}")
 
 
 def build_bundle(arguments):
