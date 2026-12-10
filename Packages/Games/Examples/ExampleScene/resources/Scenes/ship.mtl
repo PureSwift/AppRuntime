@@ -1,0 +1,4 @@
+# The ship's hull: stripes from ship.png.
+newmtl hull
+Kd 1 1 1
+map_Kd ship.png
