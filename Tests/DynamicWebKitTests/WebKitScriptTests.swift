@@ -168,8 +168,12 @@ extension DynamicWebKitTests {
         let host = try #require(TestWebContent.last)
         host.delegate.didReceiveMessage(host, name: "ask", body: "5", reply: 1)
         host.delegate.didReceiveMessage(host, name: "ask", body: "0", reply: 2)
-        for _ in 0..<100 where host.calls.filter({ $0.hasPrefix("reply") }).count < 2 {
-            await Task.yield()
+        // The handlers reply from their own tasks: wait for both, on a clock,
+        // since a busy machine may take more than a few yields.
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(10)
+        while host.calls.filter({ $0.hasPrefix("reply") }).count < 2, clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(1))
         }
         #expect(host.calls.contains("reply 1 5 -"))
         #expect(host.calls.contains("reply 2 - no zeros"))
