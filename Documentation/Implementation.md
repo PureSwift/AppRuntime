@@ -2058,15 +2058,19 @@ numbers come from swift-sprite's `physics2d-benchmark` (at `-O`, and with
      there. Its tests compare ES 2.0 frames with OpenGL 3.3's under Mesa
      in Linux CI. `SceneArchive` and `scene-convert --baked` write and
      read the baked form, Embedded, with BinaryParsing (#88); textures go
-     beside it in `<name>_textures/`. Left upstream: `Physics3D`.
+     beside it in `<name>_textures/`. Then `Physics3D`, Box3D ported to
+     Swift in six phases (swift-scene #94 to #103), with `ScenePhysics`
+     over it, so it builds Embedded.
    - **Built:** `DynamicScene` (#60), then the bake step and the example
      (#61): `guest.py bundle` runs `scene-convert --baked --strict` on
      each model in `resources/Scenes`, and `Examples/ExampleScene`, a
      textured ship turning over a floor ringed by crates that pulse on a
      tap, runs on the host, under WasmKit, as a sealed macOS slice and
      through wasm2c, and on Mesa. It needed swift-scene #90 and
-     PureSwift/swift-binary-parsing#2 (§4, findings 14 and 15). Left:
-     `Physics3D`, and with it the example's falling boxes.
+     PureSwift/swift-binary-parsing#2 (§4, findings 14 and 15). Then
+     physics (#62): `DynamicScene` re-exports `ScenePhysics`, and the
+     example's crates are bodies on the floor that a tap throws up, in
+     every one of those tests. App.wasm grew from 1.32 to 2.10 MB.
 33. Queries that answer later: `NFCReader.availability(_:)` and
    `LocationManager.isLocationServicesEnabled(_:)` answer through
    `NFCAvailabilityCallback` and `LocationServicesCallback` instead of
