@@ -94,6 +94,23 @@ extension WasmShimTests {
         frames(2)
         #expect(taps() == "Taps 1")
 
+        // A tap on the front crate, below the ship: Physics3D, in the guest,
+        // throws it up. In the air it's above where the ray goes, so a tap
+        // there meets the floor; once it lands, a tap meets it again.
+        pointer(0, x: 320, y: 663)
+        pointer(2, x: 320, y: 663)
+        frames(8)
+        #expect(taps() == "Taps 2")
+        pointer(0, x: 320, y: 663)
+        pointer(2, x: 320, y: 663)
+        frames(1)
+        #expect(taps() == "Taps 2", "the crate is in the air")
+        frames(90)
+        pointer(0, x: 320, y: 663)
+        pointer(2, x: 320, y: 663)
+        frames(1)
+        #expect(taps() == "Taps 3", "the crate landed where it was")
+
         // A drag turns the camera, and isn't a tap.
         pointer(0, x: 100, y: 500)
         pointer(1, x: 250, y: 500)
@@ -101,7 +118,7 @@ extension WasmShimTests {
         pointer(2, x: 400, y: 520)
         fake_gl_reset()
         frames(1)
-        #expect(taps() == "Taps 1")
+        #expect(taps() == "Taps 3")
         #expect(String(cString: fake_gl_log()).contains("glUniformMatrix4fv("))
 
         // A lost context: the renderer is made again, and the texture
