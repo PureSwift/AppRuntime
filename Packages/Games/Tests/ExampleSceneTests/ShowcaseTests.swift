@@ -56,17 +56,41 @@ func pointer(_ phase: PointerPhase, toward point: SIMD3<Float>, in showcase: Sho
         #expect(abs(showcase.ship.eulerAngles.y - 0.8) < 0.001)
     }
 
-    @Test func aTapOnACratePulsesIt() throws {
+    @Test func theCratesRestOnTheFloor() throws {
+        let showcase = Showcase(ship: try bakedShip())
+        let start = showcase.crates.map(\.position)
+        for _ in 0 ..< 120 {
+            showcase.scene.update(by: .milliseconds(16))
+        }
+        for (crate, position) in zip(showcase.crates, start) {
+            let moved = crate.position - position
+            #expect((moved * moved).sum().squareRoot() < 0.01)
+        }
+    }
+
+    @Test func aTapOnACrateMakesItHop() throws {
         let showcase = Showcase(ship: try bakedShip())
         let crate = showcase.crates[0]
+        let start = crate.position
         #expect(!showcase.pointer(pointer(.down, toward: crate.position, in: showcase)))
         #expect(showcase.pointer(pointer(.up, toward: crate.position, in: showcase)))
         #expect(showcase.taps == 1)
-        #expect(crate.hasActions)
-        showcase.scene.update(by: .milliseconds(120))
-        #expect(abs(crate.scale.x - 1.3) < 0.01)
-        showcase.scene.update(by: .milliseconds(200))
-        #expect(abs(crate.scale.x - 1) < 0.01)
+        // Up, turning, then down again where it was.
+        var highest = start.y
+        for _ in 0 ..< 30 {
+            showcase.scene.update(by: .milliseconds(16))
+            highest = max(highest, crate.position.y)
+        }
+        #expect(highest > start.y + 0.5)
+        #expect(abs(crate.eulerAngles.y) > 0.5)
+        for _ in 0 ..< 180 {
+            showcase.scene.update(by: .milliseconds(16))
+        }
+        #expect(abs(crate.position.y - start.y) < 0.01)
+        #expect(abs(crate.position.x - start.x) < 0.05)
+        #expect(abs(crate.position.z - start.z) < 0.05)
+        // The other crates stayed put.
+        #expect(abs(showcase.crates[1].position.y - start.y) < 0.01)
     }
 
     @Test func aTapOnTheShipPulsesTheWholeShip() throws {

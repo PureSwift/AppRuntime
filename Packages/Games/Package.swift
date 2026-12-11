@@ -66,6 +66,7 @@ let package = Package(
                 .product(name: "SceneGraph", package: "swift-scene"),
                 .product(name: "SceneGL", package: "swift-scene"),
                 .product(name: "SceneArchive", package: "swift-scene"),
+                .product(name: "ScenePhysics", package: "swift-scene"),
                 .product(name: "SwiftMath", package: "swift-math"),
                 "GamePNG",
                 .product(name: "CGLES2", package: "AppRuntime"),

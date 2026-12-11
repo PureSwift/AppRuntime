@@ -17,9 +17,11 @@ import SwiftUI
 ///
 /// - `guest.py bundle` bakes the ship with `scene-convert --baked`: the
 ///   guest reads `ship.scene` and its texture, not the OBJ.
-/// - Dragging turns the camera about the scene; a tap on the ship or a
-///   crate makes it pulse, found by the ray through the pointer.
-/// - A `SceneSystem` turns the ship.
+/// - Dragging turns the camera about the scene; a tap on a crate makes it
+///   hop, and a tap on the ship makes it pulse, found by the ray through the
+///   pointer.
+/// - A `SceneSystem` turns the ship, and the scene's physics world, with
+///   ScenePhysics over Physics3D (Box3D in Swift), moves the crates.
 
 // MARK: - Model
 

@@ -80,8 +80,9 @@ Scripts/guest.py bundle --package Packages/Games --manifest Packages/Games/Examp
 
 `Examples/ExampleScene`: a textured ship (`resources/Scenes/ship.obj`,
 baked when bundled) turns over a floor ringed by crates, with an orbit
-camera. A tap on a crate or the ship pulses it, and the count shows
-under the view. Bundle it the same way, with
+camera. The crates are bodies in the scene's physics world (ScenePhysics,
+over Physics3D): a tap on one throws it up, turning, and it falls back. A
+tap on the ship pulses it, and the count shows under the view. Bundle it the same way, with
 `--manifest Packages/Games/Examples/ExampleScene/App.swift`.
 
 There's no wasm Swift SDK in Xcode's toolchain: build in the Linux image,

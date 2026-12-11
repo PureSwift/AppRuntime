@@ -93,13 +93,30 @@ extension LinkedSliceTests {
         frames(2)
         #expect(taps() == "Taps 1")
 
+        // A tap on the front crate throws it up, with Physics3D in the
+        // slice: in the air it's above the ray, and a tap meets the floor;
+        // once it lands, a tap meets it again.
+        pointer(0, x: 320, y: 663)
+        pointer(2, x: 320, y: 663)
+        frames(8)
+        #expect(taps() == "Taps 2")
+        pointer(0, x: 320, y: 663)
+        pointer(2, x: 320, y: 663)
+        frames(1)
+        #expect(taps() == "Taps 2", "the crate is in the air")
+        frames(90)
+        pointer(0, x: 320, y: 663)
+        pointer(2, x: 320, y: 663)
+        frames(1)
+        #expect(taps() == "Taps 3", "the crate landed where it was")
+
         // A drag turns the camera, and isn't a tap.
         pointer(0, x: 100, y: 500)
         pointer(1, x: 250, y: 500)
         pointer(1, x: 400, y: 520)
         pointer(2, x: 400, y: 520)
         frames(1)
-        #expect(taps() == "Taps 1")
+        #expect(taps() == "Taps 3")
 
         // A lost context: the program and the texture are made again. The
         // wasm2c shim learns of it from the generation.
