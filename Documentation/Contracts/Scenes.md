@@ -2,7 +2,8 @@
 
 **Status:** a design, approved on 2026-12-02. `DynamicScene` is
 implemented (#60) as below, and baking a bundle's scenes and the example
-(#61); `Physics3D` isn't yet. What was decided is at the end.
+(#61), then physics over `Physics3D` (#62). What was decided is at the
+end.
 
 Module `DynamicScene`: 3D scenes in Embedded Swift, with
 [swift-scene](https://github.com/PureSwift/swift-scene)'s own API:
@@ -273,12 +274,12 @@ wanted.
 
 | Module | Package | Embedded | What |
 |---|---|---|---|
-| `DynamicScene` | `Packages/Games` | yes | re-exports `SceneCore`, `SceneGraph` and `SceneArchive` (`ScenePhysics` after `Physics3D`); `SceneView`, `SceneEvents`, `GLES2SceneBackend`, the orbit camera, `SceneAssets` and `Scene.named` |
+| `DynamicScene` | `Packages/Games` | yes | re-exports `SceneCore`, `SceneGraph`, `SceneArchive` and `ScenePhysics`; `SceneView`, `SceneEvents`, `GLES2SceneBackend`, the orbit camera, `SceneAssets` and `Scene.named` |
 | `SceneCore`, `SceneGraph`, `ScenePhysics` | swift-scene | yes, after the changes below | the engine |
 | `SceneGL` | swift-scene, new | yes | the GL renderer, out of `SceneSDL`, with a GLSL ES 1.00 path |
 | `SceneArchive` | swift-scene, new | yes | the baked form, read and written with `BinaryParsing` |
 | `BinaryParsing` | PureSwift/swift-binary-parsing (fork) | yes, after the change below | the parser the baked form is read with |
-| `Physics3D` | swift-scene, new, after `Physics2D` | yes | Box3D ported to Swift, under `ScenePhysics` |
+| `Physics3D` | swift-scene, new | yes | Box3D ported to Swift, under `ScenePhysics` (swift-scene #94 to #103) |
 
 No new contract and no host module: everything the host does here,
 `Surface` and `Audio` already do.
@@ -347,15 +348,20 @@ light, and physics boxes that fall on it; tap a box to push it; the
 camera orbits. It runs under WasmKit, as a sealed slice and through
 wasm2c.
 
-**As built** (#61), until `Physics3D`: `Packages/Games/Examples/ExampleScene`
+**As built** (#61, with physics from #62): `Packages/Games/Examples/ExampleScene`
 bakes a textured ship (`ship.obj`, its `.mtl` and a PNG) that a system
-turns over a floor ringed by six crates; a tap on a crate or the ship
-pulses it, and the count shows under the view. `ExampleSceneTests` runs
+turns over a floor ringed by six crates. The crates are bodies on the
+floor's in the scene's physics world: a tap on one throws it up, turning,
+and it lands where it was. A tap on the ship pulses it, and the count
+shows under the view. The crates start on the floor rather than falling
+onto it. `ExampleSceneTests` runs
 it on the host, `ExampleSceneWasmTests` under WasmKit, `LinkedSlice` as
 the sealed macOS slice and through wasm2c, and
 `Scripts/test-gl-mesa.sh --product ExampleScene` as the Linux slice,
 the wasm2c slice and wasm2c compiled in on Mesa, which draw the same
-pixels and match `Scripts/hosts/ExampleScene-frame2.png`.
+pixels and match `Scripts/hosts/ExampleScene-frame2.png`. The WasmKit
+and LinkedSlice tests tap a crate, miss it while it's in the air, and hit
+it again once it lands.
 
 - **Frontend:** `SceneView` makes one `GLSurface` node and keeps it.
 - **`DynamicScene`:** rays through the view's points for perspective and
