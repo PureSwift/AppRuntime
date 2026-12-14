@@ -86,11 +86,11 @@ Example:
 
 ### 3.1 Architecture identifiers
 
-`arm64`, `armv7`, `armv6`, `armv5`, `x86_64`, `i386`.
+`arm64`, `armv7`, `armv6`, `armv5`, `x86_64`, `i386`, `ppc`.
 
 Mapping from `uname -m`: `aarch64`/`arm64` → `arm64`; `x86_64`/`amd64` →
 `x86_64`; `i386`–`i686` → `i386`; `armv7*` → `armv7`; `armv6*` → `armv6`;
-`armv5*` → `armv5`.
+`armv5*` → `armv5`; `ppc` → `ppc` (32-bit PowerPC).
 
 ### 3.2 Validation
 
