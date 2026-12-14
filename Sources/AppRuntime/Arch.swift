@@ -51,6 +51,8 @@ public extension Arch {
     static var x86_64: Arch { "x86_64" }
 
     static var i386: Arch { "i386" }
+
+    static var ppc: Arch { "ppc" }
 }
 
 // MARK: - Host
@@ -95,6 +97,8 @@ public extension Arch {
             self = .armv6
         case let arm where arm.hasPrefix("armv5"):
             self = .armv5
+        case "ppc":
+            self = .ppc
         default:
             return nil
         }
