@@ -77,6 +77,7 @@ import Foundation
         #expect(Arch(machine: "i686") == .i386)
         #expect(Arch(machine: "armv7l") == .armv7)
         #expect(Arch(machine: "armv6l") == .armv6)
+        #expect(Arch(machine: "ppc") == .ppc)
         #expect(Arch(machine: "riscv64") == nil)
     }
 
