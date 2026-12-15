@@ -10,6 +10,10 @@ include(GNUInstallDirs)
 # Shared libraries by default: AppRuntime installs as libAppRuntime.so.
 option(BUILD_SHARED_LIBS "Build AppRuntime as a shared library" ON)
 option(APPRUNTIME_BUILD_LAUNCHER "Build and install the bundle-runtime launcher" ON)
+option(APPRUNTIME_BUILD_HOST
+    "Build and install the host runtime, the libraries a host such as LinuxAppRuntime links (cmake/AppRuntimeHost.cmake)" OFF)
+option(APPRUNTIME_BUILD_MACROS
+    "Build the macros' compiler plugins with this toolchain: for a native build, or on their own for the build machine when cross compiling (cmake/AppRuntimeMacros.cmake)" OFF)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -82,6 +86,17 @@ if(APPRUNTIME_BUILD_LAUNCHER)
 
     install(TARGETS bundle-runtime
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+
+# ---------------------------------------------------------------------------
+# The host runtime, and the compiler plugins for its macros
+# ---------------------------------------------------------------------------
+
+if(APPRUNTIME_BUILD_HOST)
+    include(cmake/AppRuntimeHost.cmake)
+endif()
+if(APPRUNTIME_BUILD_MACROS)
+    include(cmake/AppRuntimeMacros.cmake)
 endif()
 
 # ---------------------------------------------------------------------------
