@@ -558,6 +558,8 @@ cmake --build build && DESTDIR=/path/to/rootfs cmake --install build
 | `APPRUNTIME_TOOLCHAIN_BIN` | `~/.swiftly/bin` | Directory holding `clang`/`swiftc` |
 | `APPRUNTIME_BUILD_LAUNCHER` | `ON` | Build `bundle-runtime` (Linux only) |
 | `BUILD_SHARED_LIBS` | `ON` | Build the library shared rather than static |
+| `APPRUNTIME_BUILD_HOST` | `OFF` | Build the host runtime, the libraries a host such as [LinuxAppRuntime](https://github.com/PureSwift/LinuxAppRuntime) links, in the Swift resource directory; needs Bluetooth and CoreModel installed |
+| `APPRUNTIME_BUILD_MACROS` | `OFF` | Build the macros' compiler plugins with this toolchain's swift-syntax. Cross compiling, build them alone for the build machine and pass their directory to the target's compiler with `-plugin-path` |
 
 [`examples/`](examples) also holds build scripts that package Celeste Classic
 (`ccleste`) and Nanosaur 2 as port bundles.
