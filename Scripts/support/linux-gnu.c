@@ -11,7 +11,7 @@
  *
  * - libstdc++'s red-black tree, used by task groups and task locals
  *   (libc++, which the bare-metal runtimes are built against, keeps it in
- *   headers);
+ *   headers), and its assertion handler where it was built with them;
  * - glibc's spellings of errno and stderr, and the stack protector.
  *
  * Every definition is weak, like concurrency.c. Freestanding: only
@@ -199,6 +199,27 @@ WEAK void rt_throw_length_error(const char *message) {
         length++;
     }
     write(2, message, length);
+    abort();
+}
+
+/* std::__glibcxx_assert_fail: where a libstdc++ assertion fails, in a
+ * runtime built with them on (_GLIBCXX_ASSERTIONS, as LLVM's assertion
+ * builds have it, toolchains built from source with assertions among
+ * them). Says which, and stops. */
+WEAK __attribute__((noreturn)) void rt_glibcxx_assert_fail(const char *file, int line, const char *function,
+                                                           const char *condition)
+    __asm__("_ZSt21__glibcxx_assert_failPKciS0_S0_");
+WEAK __attribute__((noreturn)) void rt_glibcxx_assert_fail(const char *file, int line, const char *function,
+                                                           const char *condition) {
+    (void)line;
+    const char *parts[] = {file, ": ", function, ": assertion failed: ", condition, "\n"};
+    for (size_t part = 0; part < sizeof parts / sizeof parts[0]; part++) {
+        size_t length = 0;
+        while (parts[part] != NULL && parts[part][length] != 0) {
+            length++;
+        }
+        write(2, parts[part], length);
+    }
     abort();
 }
 
