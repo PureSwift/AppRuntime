@@ -321,10 +321,13 @@ public struct _RefreshableView<Content: View>: View {
         graph.on(id, .refresh) { _ in
             guard !refreshing.value else { return }
             refreshing.value = true
-            let box = GuestOnly(value: (refreshing, action))
+            // Boxed apart: a tuple of the two, taken apart in the task,
+            // fails assertions in SILGen.
+            let flag = GuestOnly(value: refreshing)
+            let run = GuestOnly(value: action)
             state.value.task = Task {
-                await box.value.1()
-                box.value.0.value = false
+                await run.value()
+                flag.value.value = false
             }
         }
         nodes.append(RenderNode("Refreshable", id: id, props: ["refreshing": .bool(refreshing.value)],
