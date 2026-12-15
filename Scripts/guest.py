@@ -25,6 +25,14 @@ override it. Without --target, the bundle has the manifest's platforms.
 Slices are written to <package>/.build/guest/<product>/<target>/ and bundles
 to <package>/.build/guest/<product>/<id>.app unless --output is given.
 
+Offline, as a system image's build is: --dependency [identity=]path, once
+for each package the product uses, reads the graph from those checkouts'
+manifests instead of resolving it with SwiftPM, and --plugin-path names the
+directory of the macro plugins already built as libraries (AppRuntime's
+CMake builds them, APPRUNTIME_BUILD_MACROS), which aren't built then. A
+target whose toolchain or SDK isn't installed is skipped unless it's named,
+App.wasm among them.
+
 Requirements: the Swift toolchain selected for the package (.swift-version),
 the matching Embedded wasm Swift SDK for wasm32, and Xcode command line tools
 for the Apple targets. For concurrency in the linux-arm64 and
@@ -317,7 +325,7 @@ class Toolchain:
                 for candidate in bundle.glob("*/wasm32-unknown-wasip1"):
                     if (candidate / "embedded-swift-sdk.json").exists():
                         return candidate
-        raise BuildError(
+        raise ToolchainMissing(
             f"no Embedded wasm Swift SDK for Swift {self.version}; install it with "
             "`swift sdk install <swift.org wasm SDK URL> --checksum <checksum>` or set RT_WASM_SDK")
 
@@ -462,23 +470,40 @@ def experimental_features(manifest):
 
 
 class PackageGraph:
+    """The package's targets and products, and its dependencies'.
 
-    def __init__(self, root):
+    SwiftPM resolves the dependencies, unless `dependencies` gives them:
+    checkouts, as `identity=path` or a path whose package's name is its
+    identity. The graph is then read offline, from each manifest alone
+    (`swift package dump-package`), with nothing fetched or resolved, as a
+    build without the network (a system image's) needs. A dependency that
+    isn't given is left out, and is an error only if the product uses it.
+    """
+
+    def __init__(self, root, dependencies=None):
         self.root = Path(root).resolve()
         self.targets = {}    # (package path, name) -> Target
         self.products = {}   # product name -> (package path, [target names])
         self.uses_build_plugins = False
         self.packages = {}   # path -> (description, manifest)
+        self.offline = dependencies is not None
         self.load(self.root)
-        dependencies = json.loads(run(["swift", "package", "show-dependencies", "--format", "json"], cwd=self.root, quiet=True,
-                                      environment=GUEST_ENVIRONMENT))
         paths = {}           # identity -> path
-        pending = list(dependencies.get("dependencies", []))
-        while pending:
-            dependency = pending.pop()
-            paths[dependency["identity"]] = Path(dependency["path"])
-            self.load(Path(dependency["path"]))
-            pending.extend(dependency.get("dependencies", []))
+        if self.offline:
+            for entry in dependencies:
+                identity, _, location = entry.rpartition("=")
+                path = Path(location).resolve()
+                self.load(path)
+                paths[(identity or self.packages[path][1]["name"]).lower()] = path
+        else:
+            resolved = json.loads(run(["swift", "package", "show-dependencies", "--format", "json"], cwd=self.root,
+                                      quiet=True, environment=GUEST_ENVIRONMENT))
+            pending = list(resolved.get("dependencies", []))
+            while pending:
+                dependency = pending.pop()
+                paths[dependency["identity"]] = Path(dependency["path"])
+                self.load(Path(dependency["path"]))
+                pending.extend(dependency.get("dependencies", []))
         # The traits each dependency is asked for, by every package that depends on it.
         requested = {}
         for _, manifest in self.packages.values():
@@ -497,9 +522,12 @@ class PackageGraph:
     def load(self, path):
         if path in self.packages:
             return
-        description = json.loads(run(["swift", "package", "describe", "--type", "json"], cwd=path, quiet=True,
-                                     environment=GUEST_ENVIRONMENT))
         manifest = json.loads(run(["swift", "package", "dump-package"], cwd=path, quiet=True, environment=GUEST_ENVIRONMENT))
+        if self.offline:
+            description = describe_offline(path, manifest)
+        else:
+            description = json.loads(run(["swift", "package", "describe", "--type", "json"], cwd=path, quiet=True,
+                                         environment=GUEST_ENVIRONMENT))
         self.packages[path] = (description, manifest)
 
     def add(self, path, description, manifest, requested):
@@ -555,6 +583,8 @@ class PackageGraph:
             for name in target.target_dependencies:
                 visit(self.targets[(target.package_path, name)])
             for name in target.product_dependencies:
+                if name not in self.products:
+                    raise BuildError(f"{target.name} uses the product {name}, which no package given has")
                 dependency_package, dependency_targets = self.products[name]
                 for dependency in dependency_targets:
                     visit(self.targets[(dependency_package, dependency)])
@@ -563,6 +593,55 @@ class PackageGraph:
         for name in names:
             visit(self.targets[(package, name)])
         return ordered, macros
+
+
+# Where SwiftPM looks for a target's sources when the manifest gives no path.
+DEFAULT_TARGET_DIRECTORIES = {"test": "Tests", "plugin": "Plugins"}
+SOURCE_SUFFIXES = {".swift", ".c", ".s", ".S"}
+
+
+def describe_offline(path, manifest):
+    """What `swift package describe` says of a package, from its manifest
+    alone: SwiftPM's describe resolves the dependencies first, which an
+    offline build can't. Each target's sources are the files under its
+    directory, or under its `sources`, less its `exclude` and `resources`.
+    """
+    names = {target["name"] for target in manifest.get("targets", [])}
+    targets = []
+    for target in manifest.get("targets", []):
+        kind = target["type"]
+        directory = target.get("path") or f"{DEFAULT_TARGET_DIRECTORIES.get(kind, 'Sources')}/{target['name']}"
+        root = path / directory
+        excluded = [root / item for item in target.get("exclude", [])]
+        excluded += [root / resource["path"] for resource in target.get("resources", [])]
+        roots = [root / item for item in target["sources"]] if target.get("sources") else [root]
+        sources = []
+        for item in roots:
+            for file in sorted([item] if item.is_file() else item.rglob("*")):
+                if (file.is_file() and file.suffix in SOURCE_SUFFIXES
+                        and not any(file == e or e in file.parents for e in excluded)):
+                    sources.append(str(file.relative_to(root)))
+        target_dependencies, product_dependencies = [], []
+        for dependency in target.get("dependencies", []):
+            for kind_of, details in dependency.items():
+                name = details[0]
+                if kind_of == "target" or (kind_of == "byName" and name in names):
+                    target_dependencies.append(name)
+                else:
+                    product_dependencies.append(name)
+        swift = kind == "macro" or any(source.endswith(".swift") for source in sources)
+        targets.append({
+            "name": target["name"],
+            "c99name": re.sub(r"[^A-Za-z0-9_]", "_", target["name"]),
+            "type": {"regular": "library"}.get(kind, kind),
+            "module_type": "SwiftTarget" if swift else "ClangTarget",
+            "path": directory,
+            "sources": sources,
+            "target_dependencies": target_dependencies,
+            "product_dependencies": product_dependencies,
+        })
+    products = [{"name": product["name"], "targets": product["targets"]} for product in manifest.get("products", [])]
+    return {"name": manifest["name"], "targets": targets, "products": products}
 
 
 # ---------------------------------------------------------------------------
@@ -679,7 +758,10 @@ class Compiler:
         for include, module_map in module_maps:
             flags += ["-Xcc", f"-I{include}", "-Xcc", f"-fmodule-map-file={module_map}"]
         for plugin, module in plugins:
-            flags += ["-load-plugin-executable", f"{plugin}#{module}"]
+            if module is None:
+                flags += ["-load-plugin-library", plugin]
+            else:
+                flags += ["-load-plugin-executable", f"{plugin}#{module}"]
         run([self.toolchain.tool("swiftc"), *flags, "-module-name", target.c99name, *sources,
              "-emit-module", "-emit-module-path", self.output / f"{target.c99name}.swiftmodule",
              "-c", "-o", obj], filter_warnings=("remark:", *LIBC_WARNINGS))
@@ -707,10 +789,24 @@ def runs_here(path):
     return machine == ELF_MACHINES.get(os.uname().machine)
 
 
-def build_plugins(graph, product, macros):
-    """Builds the product's macro plugins for the build machine."""
+def build_plugins(graph, product, macros, plugin_path=None):
+    """Builds the product's macro plugins for the build machine, or, with
+    `plugin_path`, finds them there already built, as libraries
+    (lib<module>.so) the compiler loads."""
     if not macros and not graph.uses_build_plugins:
         return []
+    if plugin_path is not None:
+        if graph.uses_build_plugins:
+            raise BuildError("the product uses build-tool plugins, which only SwiftPM's build runs")
+        plugins = []
+        for macro in macros:
+            library = Path(plugin_path) / f"lib{macro.c99name}{'.dylib' if sys.platform == 'darwin' else '.so'}"
+            if not library.exists():
+                raise BuildError(f"macro plugin {macro.name} isn't in {plugin_path}")
+            plugins.append((library, None))
+        return plugins
+    if graph.offline:
+        raise BuildError("an offline build needs its macro plugins built: --plugin-path")
     run(["swift", "build", "--product", product], cwd=graph.root, quiet=True, environment=HOST_ENVIRONMENT)
     plugins = []
     for macro in macros:
@@ -1139,13 +1235,13 @@ def build_wasm(toolchain, graph, product, targets, plugins, output, contracts_se
 
 class Builder:
 
-    def __init__(self, package, product):
+    def __init__(self, package, product, dependencies=None, plugin_path=None):
         self.package = Path(package).resolve()
         self.product = product
         self.toolchain = Toolchain(self.package)
-        self.graph = PackageGraph(self.package)
+        self.graph = PackageGraph(self.package, dependencies)
         self.targets, macros = self.graph.closure(product)
-        self.plugins = build_plugins(self.graph, product, macros)
+        self.plugins = build_plugins(self.graph, product, macros, plugin_path)
         self.root = self.package / ".build" / "guest" / product
         self._contracts = None
         self._toolchains = {}
@@ -1369,7 +1465,7 @@ def guest_product(arguments):
 
 def build_slices(arguments):
     arguments.loaded_manifest = load_manifest(arguments) if arguments.manifest else None
-    builder = Builder(arguments.package, guest_product(arguments))
+    builder = Builder(arguments.package, guest_product(arguments), arguments.dependency, arguments.plugin_path)
     targets = expand_targets(arguments.target)
     if arguments.loaded_manifest:
         prepare_manifest(arguments, builder, targets, manifest_resources(arguments))
@@ -1441,7 +1537,7 @@ def build_bundle(arguments):
             if getattr(arguments, flag) is None:
                 raise BuildError(f"--{flag} is required without --manifest")
     product = guest_product(arguments)
-    builder = Builder(arguments.package, product)
+    builder = Builder(arguments.package, product, arguments.dependency, arguments.plugin_path)
     identifier = safe_component(manifest["id"] if manifest else arguments.id, "bundle identifier")
     executable = safe_component(arguments.executable or product, "executable name")
     resources = manifest_resources(arguments)
@@ -1571,6 +1667,13 @@ def main():
     bundle_parser.add_argument("--resources", help="directory copied to resources/; default the manifest's")
     bundle_parser.add_argument("--icon", help="PNG copied to icon.png")
     bundle_parser.add_argument("--output", help="directory for <id>.app")
+
+    for subparser in (slice_parser, bundle_parser):
+        subparser.add_argument("--dependency", action="append",
+                               help="a dependency's checkout, [identity=]path (repeatable): read the package graph "
+                                    "offline, from these, instead of resolving it with SwiftPM")
+        subparser.add_argument("--plugin-path",
+                               help="directory of the macro plugins, built as libraries, instead of building them")
 
     arguments = parser.parse_args()
     try:
